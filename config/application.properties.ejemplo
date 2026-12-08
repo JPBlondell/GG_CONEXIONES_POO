@@ -1,0 +1,14 @@
+# Valores por defecto. Para cambiarlos NO edite este archivo dentro del jar:
+#  1) cree ./config/application.properties (junto a donde ejecuta la app), o
+#  2) use -Dinmobiliaria.config=/ruta/mi.properties, o
+#  3) use variables de entorno INMOBILIARIA_DB_URL, INMOBILIARIA_DB_USER,
+#     INMOBILIARIA_DB_PASSWORD, INMOBILIARIA_STORAGE_ROOT.
+
+db.url=jdbc:mysql://localhost:3306/inmobiliaria?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=LOCAL
+db.user=root
+db.password=
+
+# Carpeta raiz de los PDFs (relativa al directorio de ejecucion o ruta absoluta)
+storage.root=./storage/documentos_pdf
+# Tamano maximo por PDF en bytes (25 MB)
+storage.max-bytes=26214400
