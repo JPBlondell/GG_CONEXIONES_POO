@@ -183,12 +183,13 @@ public class PropietarioService {
     }
 
     private static void validarYNormalizar(Persona p) {
-        p.setDocIdentidad(Validaciones.requerido(p.getDocIdentidad(), "documento de identidad", 30));
+        p.setDocIdentidad(Validaciones.requerido(p.getDocIdentidad(), "documento de identidad", 30)
+                .toUpperCase(java.util.Locale.ROOT));
         p.setNroTelefono(Validaciones.telefono(p.getNroTelefono()));
         if (p instanceof PersonaNatural n) {
             n.setNombres(Validaciones.requerido(n.getNombres(), "nombres", 100));
             n.setApellidos(Validaciones.requerido(n.getApellidos(), "apellidos", 100));
-            n.setRif(Validaciones.requerido(n.getRif(), "RIF", 20));
+            n.setRif(Validaciones.requerido(n.getRif(), "RIF", 20).toUpperCase(java.util.Locale.ROOT));
         } else if (p instanceof PersonaJuridica j) {
             j.setNombreEmpresa(Validaciones.requerido(j.getNombreEmpresa(), "nombre de la empresa", 150));
             j.setNombreRepresentanteLegal(

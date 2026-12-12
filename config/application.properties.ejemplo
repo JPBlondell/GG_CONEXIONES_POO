@@ -1,11 +1,21 @@
-# Valores por defecto. Para cambiarlos NO edite este archivo dentro del jar:
-#  1) cree ./config/application.properties (junto a donde ejecuta la app), o
-#  2) use -Dinmobiliaria.config=/ruta/mi.properties, o
-#  3) use variables de entorno INMOBILIARIA_DB_URL, INMOBILIARIA_DB_USER,
-#     INMOBILIARIA_DB_PASSWORD, INMOBILIARIA_STORAGE_ROOT.
+# Plantilla de configuracion local para modo escritorio/consola (AppConfig).
+# Copie este archivo a ./config/application.properties o use variables de entorno:
+#   INMOBILIARIA_DB_URL, INMOBILIARIA_DB_USER, INMOBILIARIA_DB_PASSWORD, INMOBILIARIA_STORAGE_ROOT
+#
+# Ejemplo PostgreSQL local:
+#   db.url=jdbc:postgresql://localhost:5432/inmobiliaria
+#   db.user=postgres
+#
+# Ejemplo Supabase (Session Pooler IPv4 - recomendado para redes sin IPv6):
+#   db.url=jdbc:postgresql://aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+#   db.user=postgres.<project-ref>
+#
+# Ejemplo Supabase (Conexion directa IPv6):
+#   db.url=jdbc:postgresql://db.<project-ref>.supabase.co:5432/postgres?sslmode=require
+#   db.user=postgres
 
-db.url=jdbc:mysql://localhost:3306/inmobiliaria?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&connectionTimeZone=LOCAL
-db.user=root
+db.url=jdbc:postgresql://localhost:5432/inmobiliaria
+db.user=postgres
 db.password=
 
 # Carpeta raiz de los PDFs (relativa al directorio de ejecucion o ruta absoluta)

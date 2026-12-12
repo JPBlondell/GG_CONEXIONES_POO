@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gg-conexiones-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-inmobiliaria}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-inmobiliaria}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gg-conexiones-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      INMOBILIARIA_DB_URL: ${INMOBILIARIA_DB_URL:-jdbc:postgresql://postgres:5432/inmobiliaria}
+      INMOBILIARIA_DB_USER: ${INMOBILIARIA_DB_USER:-postgres}
+      INMOBILIARIA_DB_PASSWORD: ${INMOBILIARIA_DB_PASSWORD:-postgres}
+      INMOBILIARIA_DB_POOL_MAX: ${INMOBILIARIA_DB_POOL_MAX:-10}
+      INMOBILIARIA_DB_POOL_MIN: ${INMOBILIARIA_DB_POOL_MIN:-2}
+      INMOBILIARIA_STORAGE_ROOT: /app/storage/documentos_pdf
+      INMOBILIARIA_STORAGE_MAX_BYTES: ${INMOBILIARIA_STORAGE_MAX_BYTES:-26214400}
+      INMOBILIARIA_JWT_SECRET: ${INMOBILIARIA_JWT_SECRET:-CAMBIAR_ESTE_SECRETO_EN_PRODUCCION_MINIMO_32_CARACTERES_123456}
+      INMOBILIARIA_JWT_EXPIRATION_HOURS: ${INMOBILIARIA_JWT_EXPIRATION_HOURS:-24}
+      INMOBILIARIA_CORS_ORIGINS: ${INMOBILIARIA_CORS_ORIGINS:-http://localhost,http://localhost:5173}
+      INMOBILIARIA_MAIL_HOST: ${INMOBILIARIA_MAIL_HOST:-}
+      INMOBILIARIA_MAIL_PORT: ${INMOBILIARIA_MAIL_PORT:-587}
+      INMOBILIARIA_MAIL_USER: ${INMOBILIARIA_MAIL_USER:-}
+      INMOBILIARIA_MAIL_PASSWORD: ${INMOBILIARIA_MAIL_PASSWORD:-}
+      INMOBILIARIA_MAIL_FROM: ${INMOBILIARIA_MAIL_FROM:-no-reply@ggconexiones.com}
+    volumes:
+      - pdf_storage:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: gg-conexiones-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+
+volumes:
+  postgres_data:
+  pdf_storage:

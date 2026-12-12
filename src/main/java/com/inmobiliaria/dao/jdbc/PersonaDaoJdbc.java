@@ -33,7 +33,7 @@ public class PersonaDaoJdbc implements PersonaDao {
         return db.usar(c -> {
             long id = JdbcUtil.insertar(c,
                     "INSERT INTO persona (tipo_persona, doc_identidad, nro_telefono, id_asesor_registro) "
-                            + "VALUES (?, ?, ?, ?)",
+                            + "VALUES (?, ?, ?, ?) RETURNING id_persona",
                     p.getTipoPersona(), p.getDocIdentidad(), JdbcUtil.nullSiVacio(p.getNroTelefono()),
                     idAsesorRegistro == null ? null : JdbcUtil.id(idAsesorRegistro));
             if (p instanceof PersonaNatural n) {
@@ -84,7 +84,7 @@ public class PersonaDaoJdbc implements PersonaDao {
 
     @Override
     public Optional<Persona> buscarPorDocIdentidad(String docIdentidad) {
-        Optional<Persona> p = db.usar(c -> JdbcUtil.consultarUno(c, SELECT + "WHERE p.doc_identidad = ?",
+        Optional<Persona> p = db.usar(c -> JdbcUtil.consultarUno(c, SELECT + "WHERE UPPER(p.doc_identidad) = UPPER(?)",
                 this::mapear, docIdentidad));
         p.ifPresent(this::completarActas);
         return p;
@@ -94,8 +94,12 @@ public class PersonaDaoJdbc implements PersonaDao {
     public List<Persona> buscar(String texto) {
         String patron = JdbcUtil.patronLike(texto == null ? "" : texto.trim());
         return conActas(db.usar(c -> JdbcUtil.consultar(c,
-                SELECT + "WHERE p.doc_identidad LIKE ? OR n.nombres LIKE ? OR n.apellidos LIKE ? "
-                        + "OR n.rif LIKE ? OR j.nombre_empresa LIKE ? OR j.nombre_representante_legal LIKE ? "
+                SELECT + "WHERE p.doc_identidad ILIKE ? ESCAPE '\\' "
+                        + "OR n.nombres ILIKE ? ESCAPE '\\' "
+                        + "OR n.apellidos ILIKE ? ESCAPE '\\' "
+                        + "OR n.rif ILIKE ? ESCAPE '\\' "
+                        + "OR j.nombre_empresa ILIKE ? ESCAPE '\\' "
+                        + "OR j.nombre_representante_legal ILIKE ? ESCAPE '\\' "
                         + "ORDER BY p.id_persona DESC LIMIT 50",
                 this::mapear, patron, patron, patron, patron, patron, patron)));
     }
@@ -139,6 +143,21 @@ public class PersonaDaoJdbc implements PersonaDao {
                 "SELECT COALESCE(SUM(porcentaje_participacion), 0) AS suma FROM persona_propiedad "
                         + "WHERE id_propiedad = ?",
                 rs -> rs.getBigDecimal("suma"), JdbcUtil.id(idPropiedad)).orElse(BigDecimal.ZERO));
+    }
+
+    @Override
+    public java.util.Map<String, BigDecimal> participacionesPorPropiedad(String idPropiedad) {
+        return db.usar(c -> {
+            java.util.Map<String, BigDecimal> mapa = new java.util.LinkedHashMap<>();
+            JdbcUtil.consultar(c,
+                    "SELECT id_persona, porcentaje_participacion FROM persona_propiedad WHERE id_propiedad = ? ORDER BY id_persona",
+                    rs -> {
+                        mapa.put(rs.getString("id_persona"), rs.getBigDecimal("porcentaje_participacion"));
+                        return null;
+                    },
+                    JdbcUtil.id(idPropiedad));
+            return mapa;
+        });
     }
 
     @Override

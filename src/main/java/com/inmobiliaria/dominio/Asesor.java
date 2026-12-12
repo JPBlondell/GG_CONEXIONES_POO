@@ -40,6 +40,11 @@ public class Asesor {
         sesionActiva = false;
     }
 
+    /** Habilita la sesion tras autenticar un token JWT en una peticion web stateless. */
+    public void activarSesion() {
+        this.sesionActiva = true;
+    }
+
     public boolean estaAutenticado() {
         return sesionActiva;
     }

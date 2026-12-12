@@ -14,6 +14,7 @@ import com.inmobiliaria.storage.AlmacenamientoDocumentos;
 import com.inmobiliaria.storage.ArchivoAlmacenado;
 import com.inmobiliaria.util.Fechas;
 import com.inmobiliaria.util.Texto;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -58,13 +60,27 @@ public class ExpedienteService {
 
     /** Carga (o reemplaza; la version anterior queda en historial) un documento obligatorio de la propiedad. */
     public DocumentoPdf cargarDocumentoPropiedad(String idPropiedad, String categoria, Path pdf) {
+        return cargarDocumentoPropiedadInterno(idPropiedad, categoria,
+                sub -> almacenamiento.guardar(pdf, sub));
+    }
+
+    /** Sobrecarga para capa web (MultipartFile / InputStream). */
+    public DocumentoPdf cargarDocumentoPropiedad(String idPropiedad, String categoria,
+                                                 InputStream contenido, String nombreOriginal, long tamanoDeclarado) {
+        return cargarDocumentoPropiedadInterno(idPropiedad, categoria,
+                sub -> almacenamiento.guardar(contenido, nombreOriginal, tamanoDeclarado, sub));
+    }
+
+    private DocumentoPdf cargarDocumentoPropiedadInterno(String idPropiedad, String categoria,
+                                                         Function<String, ArchivoAlmacenado> guardador) {
         Asesor a = sesion.requerirAsesor();
         Propiedad p = PropiedadService.gestionada(a, idPropiedad);
         String cat = Texto.clave(categoria);
         if (!CATEGORIAS_PROPIEDAD.contains(cat)) {
             throw new NegocioException("Categoria no valida. Use: DOC_PROPIEDAD, FICHA_CATASTRAL o IMPUESTO_MUNICIPAL.");
         }
-        DocumentoPdf doc = guardarYRegistrar(pdf, "propiedades/" + p.getIdPropiedad(), cat, "",
+        String subcarpeta = "propiedades/" + p.getIdPropiedad();
+        DocumentoPdf doc = guardarYRegistrar(() -> guardador.apply(subcarpeta), cat, "",
                 d -> documentoDao.registrar(d, p.getIdPropiedad(), null));
         switch (cat) {
             case DocumentoPdf.CAT_DOC_PROPIEDAD -> p.setDocPropiedad(doc);
@@ -77,11 +93,25 @@ public class ExpedienteService {
 
     /** Agrega un documento opcional (nombre libre + PDF) a la propiedad. */
     public DocOpcional agregarDocumentoOpcional(String idPropiedad, String nombreDoc, Path pdf) {
+        return agregarDocumentoOpcionalInterno(idPropiedad, nombreDoc,
+                sub -> almacenamiento.guardar(pdf, sub));
+    }
+
+    /** Sobrecarga para capa web (MultipartFile / InputStream). */
+    public DocOpcional agregarDocumentoOpcional(String idPropiedad, String nombreDoc,
+                                                InputStream contenido, String nombreOriginal, long tamanoDeclarado) {
+        return agregarDocumentoOpcionalInterno(idPropiedad, nombreDoc,
+                sub -> almacenamiento.guardar(contenido, nombreOriginal, tamanoDeclarado, sub));
+    }
+
+    private DocOpcional agregarDocumentoOpcionalInterno(String idPropiedad, String nombreDoc,
+                                                        Function<String, ArchivoAlmacenado> guardador) {
         Asesor a = sesion.requerirAsesor();
         Propiedad p = PropiedadService.gestionada(a, idPropiedad);
         String nombre = Validaciones.requerido(nombreDoc, "nombre del documento", 150);
+        String subcarpeta = "propiedades/" + p.getIdPropiedad();
         DocOpcional[] creado = new DocOpcional[1];
-        guardarYRegistrar(pdf, "propiedades/" + p.getIdPropiedad(), DocumentoPdf.CAT_OPCIONAL, "", d -> {
+        guardarYRegistrar(() -> guardador.apply(subcarpeta), DocumentoPdf.CAT_OPCIONAL, "", d -> {
             creado[0] = documentoDao.registrarOpcional(p.getIdPropiedad(), nombre, d);
             return creado[0].getDocumento();
         });
@@ -94,6 +124,20 @@ public class ExpedienteService {
      * informa, no puede estar en el pasado.
      */
     public DocumentoPdf cargarActa(String idPersona, String categoria, Path pdf, String vencimiento) {
+        return cargarActaInterno(idPersona, categoria, vencimiento,
+                sub -> almacenamiento.guardar(pdf, sub));
+    }
+
+    /** Sobrecarga para capa web (MultipartFile / InputStream). */
+    public DocumentoPdf cargarActa(String idPersona, String categoria,
+                                   InputStream contenido, String nombreOriginal, long tamanoDeclarado,
+                                   String vencimiento) {
+        return cargarActaInterno(idPersona, categoria, vencimiento,
+                sub -> almacenamiento.guardar(contenido, nombreOriginal, tamanoDeclarado, sub));
+    }
+
+    private DocumentoPdf cargarActaInterno(String idPersona, String categoria, String vencimiento,
+                                           Function<String, ArchivoAlmacenado> guardador) {
         Asesor a = sesion.requerirAsesor();
         String cat = Texto.clave(categoria);
         if (!CATEGORIAS_ACTA.contains(cat)) {
@@ -101,7 +145,8 @@ public class ExpedienteService {
         }
         PersonaJuridica j = personaJuridica(a, idPersona);
         String venc = validarVencimiento(vencimiento);
-        DocumentoPdf doc = guardarYRegistrar(pdf, "personas/" + j.getIdPersona(), cat, venc,
+        String subcarpeta = "personas/" + j.getIdPersona();
+        DocumentoPdf doc = guardarYRegistrar(() -> guardador.apply(subcarpeta), cat, venc,
                 d -> documentoDao.registrar(d, null, j.getIdPersona()));
         if (DocumentoPdf.CAT_ACTA_CONJUNTIVA.equals(cat)) {
             j.setActaConjuntiva(doc);
@@ -112,7 +157,30 @@ public class ExpedienteService {
         return doc;
     }
 
-    // ================================================================== consulta
+    // ================================================================== consulta y descarga autorizada
+
+    /**
+     * Verifica control de acceso (anti-IDOR) y devuelve el metadato del documento solicitado.
+     * Solo se permite descargar documentos de propiedades gestionadas por el asesor o actas de
+     * propietarios juridicos relacionados con el asesor.
+     */
+    public DocumentoPdf obtenerDocumentoAutorizado(String idDocumento) {
+        Asesor a = sesion.requerirAsesor();
+        DocumentoDao.DocumentoConDueno encontrado = documentoDao.buscarPorId(idDocumento)
+                .orElseThrow(() -> new NegocioException("No existe el documento solicitado."));
+        if (encontrado.idPropiedad() != null && !encontrado.idPropiedad().isBlank()) {
+            if (a.buscarPropiedadPorId(encontrado.idPropiedad()).isEmpty()) {
+                throw new NegocioException("No tiene autorizacion para acceder a este documento.");
+            }
+        } else if (encontrado.idPersonaJuridica() != null && !encontrado.idPersonaJuridica().isBlank()) {
+            if (a.buscarPropietarioPorId(encontrado.idPersonaJuridica()).isEmpty()) {
+                throw new NegocioException("No tiene autorizacion para acceder a este documento.");
+            }
+        } else {
+            throw new NegocioException("El documento no tiene un dueno valido.");
+        }
+        return encontrado.documento();
+    }
 
     /** Estatus registrado del expediente: COMPLETO o PENDIENTE. */
     public String consultarEstatusExpediente(String idPropiedad) {
@@ -193,12 +261,12 @@ public class ExpedienteService {
     // ================================================================== interno
 
     /**
-     * Guarda el PDF en disco y lo registra en MySQL. Si el registro falla se borra el archivo recien
-     * copiado para no dejar huerfanos.
+     * Guarda el PDF en almacenamiento y lo registra en la base de datos. Si el registro falla se
+     * borra el archivo recien copiado para no dejar huerfanos.
      */
-    private DocumentoPdf guardarYRegistrar(Path pdf, String subcarpeta, String categoria, String vencimiento,
-                                           java.util.function.Function<DocumentoPdf, DocumentoPdf> registro) {
-        ArchivoAlmacenado arch = almacenamiento.guardar(pdf, subcarpeta);
+    private DocumentoPdf guardarYRegistrar(Supplier<ArchivoAlmacenado> guardado, String categoria, String vencimiento,
+                                           Function<DocumentoPdf, DocumentoPdf> registro) {
+        ArchivoAlmacenado arch = guardado.get();
         try {
             DocumentoPdf d = new DocumentoPdf();
             d.setCategoria(categoria);

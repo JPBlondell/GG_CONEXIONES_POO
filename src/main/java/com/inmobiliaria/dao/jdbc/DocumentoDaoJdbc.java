@@ -50,7 +50,7 @@ public class DocumentoDaoJdbc implements DocumentoDao {
                     "INSERT INTO documento_pdf (id_propiedad, id_persona_juridica, categoria, ruta_relativa, "
                             + "nombre_archivo_almacenado, nombre_original, tamano_bytes, hash_sha256, estado, "
                             + "fecha_subida, fecha_vencimiento, es_vigente) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)",
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE) RETURNING id_documento",
                     prop, pers, doc.getCategoria(), doc.getRutaArchivo(), doc.getNombreArchivo(),
                     doc.getNombreOriginal(), doc.getTamanoBytes(), doc.getHashSha256(), doc.getEstado(),
                     JdbcUtil.timestampAhora(), fechaVencimiento(doc));
@@ -58,6 +58,20 @@ public class DocumentoDaoJdbc implements DocumentoDao {
             doc.setFechaSubida(leerFechaSubida(c, id));
             return doc;
         });
+    }
+
+    @Override
+    public Optional<DocumentoConDueno> buscarPorId(String idDocumento) {
+        return db.usar(c -> JdbcUtil.consultarUno(c,
+                "SELECT d.id_propiedad, d.id_persona_juridica, " + COLUMNAS
+                        + " FROM documento_pdf d WHERE d.id_documento = ?",
+                rs -> {
+                    DocumentoPdf d = mapear(rs);
+                    String idProp = rs.getString("id_propiedad");
+                    String idPers = rs.getString("id_persona_juridica");
+                    return new DocumentoConDueno(d, idProp, idPers);
+                },
+                JdbcUtil.id(idDocumento)));
     }
 
     private static String leerFechaSubida(java.sql.Connection c, long id) throws SQLException {
@@ -115,7 +129,8 @@ public class DocumentoDaoJdbc implements DocumentoDao {
         return db.usar(c -> {
             registrar(doc, idPropiedad, null);
             long idOp = JdbcUtil.insertar(c,
-                    "INSERT INTO doc_opcional (id_propiedad, nombre_doc, id_documento_pdf) VALUES (?, ?, ?)",
+                    "INSERT INTO doc_opcional (id_propiedad, nombre_doc, id_documento_pdf) VALUES (?, ?, ?) "
+                            + "RETURNING id_doc_opcional",
                     JdbcUtil.id(idPropiedad), nombreDoc, JdbcUtil.id(doc.getIdDocumento()));
             DocOpcional op = new DocOpcional();
             op.setIdDoc(String.valueOf(idOp));

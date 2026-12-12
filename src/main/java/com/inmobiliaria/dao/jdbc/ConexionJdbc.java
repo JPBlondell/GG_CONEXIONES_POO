@@ -8,27 +8,42 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.Objects;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 
 /**
- * Punto unico de acceso a MySQL: abre conexiones con DriverManager y administra las transacciones.
- * Dentro de {@link #ejecutar} todos los DAOs comparten la misma conexion (ligada al hilo);
- * fuera de una transaccion cada operacion usa una conexion propia con auto-commit.
+ * Punto unico de acceso a PostgreSQL: soporta DataSource (pool HikariCP en Spring Boot) o
+ * DriverManager (AppConfig en modo escritorio/consola) y administra transacciones por hilo.
+ * Dentro de {@link #ejecutar} todos los DAOs comparten la misma conexion; fuera de una
+ * transaccion cada operacion usa una conexion propia con auto-commit.
  */
 public class ConexionJdbc implements Transaccion {
 
+    private final DataSource dataSource;
     private final String url;
     private final String usuario;
     private final String clave;
     private final ThreadLocal<Connection> enTransaccion = new ThreadLocal<>();
 
     public ConexionJdbc(AppConfig config) {
+        this.dataSource = null;
         this.url = config.dbUrl();
         this.usuario = config.dbUser();
         this.clave = config.dbPassword();
     }
 
+    public ConexionJdbc(DataSource dataSource) {
+        this.dataSource = Objects.requireNonNull(dataSource, "DataSource es obligatorio");
+        this.url = "DataSource";
+        this.usuario = null;
+        this.clave = null;
+    }
+
     private Connection abrir() throws SQLException {
+        if (dataSource != null) {
+            return dataSource.getConnection();
+        }
         return DriverManager.getConnection(url, usuario, clave);
     }
 
@@ -39,8 +54,8 @@ public class ConexionJdbc implements Transaccion {
                 throw new SQLException("La conexion no es valida");
             }
         } catch (SQLException e) {
-            throw new PersistenciaException("No se pudo conectar a MySQL (" + url + "): " + e.getMessage()
-                    + ". Revise db.url/db.user/db.password y que mysql-connector-j este en el classpath.", e);
+            throw new PersistenciaException("No se pudo conectar a PostgreSQL (" + url + "): " + e.getMessage()
+                    + ". Revise INMOBILIARIA_DB_URL / INMOBILIARIA_DB_USER / INMOBILIARIA_DB_PASSWORD y que el driver postgresql este en el classpath.", e);
         }
     }
 
@@ -66,7 +81,9 @@ public class ConexionJdbc implements Transaccion {
     }
 
     private RuntimeException traducir(SQLException e) {
-        if (e instanceof SQLIntegrityConstraintViolationException) {
+        String sqlState = e.getSQLState();
+        if (e instanceof SQLIntegrityConstraintViolationException
+                || (sqlState != null && sqlState.startsWith("23"))) {
             return new NegocioException("Ya existe un registro con esos datos o se incumple una regla de "
                     + "integridad (" + e.getMessage() + ").", e);
         }
@@ -99,6 +116,11 @@ public class ConexionJdbc implements Transaccion {
                     } catch (SQLException ignorado) {
                         // el cierre de la conexion descarta igualmente los cambios
                     }
+                }
+                try {
+                    c.setAutoCommit(true);
+                } catch (SQLException ignorado) {
+                    // restauracion de mejor esfuerzo antes de devolver al pool
                 }
                 try {
                     c.close();

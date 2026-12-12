@@ -222,6 +222,14 @@ public final class DaosEnMemoria {
         }
 
         @Override
+        public Optional<DocumentoConDueno> buscarPorId(String idDocumento) {
+            return filasDocumentos.stream()
+                    .filter(f -> f.doc.getIdDocumento().equals(idDocumento))
+                    .findFirst()
+                    .map(f -> new DocumentoConDueno(copia(f.doc), f.idPropiedad, f.idPersona));
+        }
+
+        @Override
         public Optional<DocumentoPdf> buscarVigente(String idPropiedad, String idPersonaJuridica, String categoria) {
             return filasDocumentos.stream()
                     .filter(f -> f.vigente && f.doc.getCategoria().equals(categoria)
@@ -479,6 +487,17 @@ public final class DaosEnMemoria {
                 s = s.add(m.getOrDefault(idPropiedad, BigDecimal.ZERO));
             }
             return s;
+        }
+
+        @Override
+        public Map<String, BigDecimal> participacionesPorPropiedad(String idPropiedad) {
+            Map<String, BigDecimal> r = new java.util.LinkedHashMap<>();
+            asociaciones.forEach((idPersona, m) -> {
+                if (m.containsKey(idPropiedad)) {
+                    r.put(idPersona, m.get(idPropiedad));
+                }
+            });
+            return r;
         }
 
         @Override

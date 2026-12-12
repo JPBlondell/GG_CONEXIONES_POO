@@ -34,6 +34,11 @@ public interface PersonaDao {
     /** Suma de los porcentajes de participacion ya asignados a la propiedad. */
     BigDecimal sumarParticipacion(String idPropiedad);
 
+    /** Mapa idPersona -> porcentaje_participacion para una propiedad. */
+    default java.util.Map<String, BigDecimal> participacionesPorPropiedad(String idPropiedad) {
+        return java.util.Map.of();
+    }
+
     void asociar(String idPersona, String idPropiedad, BigDecimal porcentaje);
 
     void desasociar(String idPersona, String idPropiedad);

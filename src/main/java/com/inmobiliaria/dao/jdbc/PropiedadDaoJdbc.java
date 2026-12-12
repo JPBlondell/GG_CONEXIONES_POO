@@ -44,7 +44,8 @@ public class PropiedadDaoJdbc implements PropiedadDao {
         return db.usar(c -> {
             long id = JdbcUtil.insertar(c,
                     "INSERT INTO propiedad (tipo_propiedad, tipo_operacion, mts2, precio, direccion, descripcion, "
-                            + "estado, estado_expediente, id_asesor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            + "estado, estado_expediente, id_asesor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                            + "RETURNING id_propiedad",
                     p.getTipoPropiedad(), p.getTipoOperacion(), new BigDecimal(p.getMts2()),
                     BigDecimal.valueOf(p.getPrecio()), p.getDireccion(), JdbcUtil.nullSiVacio(p.getDescripcion()),
                     p.getEstado(), p.getEstadoExpediente(), JdbcUtil.id(idAsesor));

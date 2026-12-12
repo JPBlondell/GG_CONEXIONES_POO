@@ -22,7 +22,7 @@ public class AsesorDaoJdbc implements AsesorDao {
         return db.usar(c -> {
             long id = JdbcUtil.insertar(c,
                     "INSERT INTO asesor (nombres, apellidos, correo, contrasena_hash, nro_telefono) "
-                            + "VALUES (?, ?, ?, ?, ?)",
+                            + "VALUES (?, ?, ?, ?, ?) RETURNING id_asesor",
                     a.getNombres(), a.getApellidos(), a.getCorreo(), a.getContrasena(),
                     JdbcUtil.nullSiVacio(a.getNroTelefono()));
             a.setIdAsesor(String.valueOf(id));
@@ -32,7 +32,7 @@ public class AsesorDaoJdbc implements AsesorDao {
 
     @Override
     public Optional<Asesor> buscarPorCorreo(String correo) {
-        return db.usar(c -> JdbcUtil.consultarUno(c, SELECT + "correo = ?", AsesorDaoJdbc::mapear, correo));
+        return db.usar(c -> JdbcUtil.consultarUno(c, SELECT + "LOWER(correo) = LOWER(?)", AsesorDaoJdbc::mapear, correo));
     }
 
     @Override
