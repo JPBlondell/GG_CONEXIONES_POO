@@ -53,11 +53,10 @@ export function AppLayout() {
 
       <aside className={`sidebar ${drawerOpen ? 'open' : ''}`} aria-label="Navegación principal">
         <div className="sidebar-brand">
-          <img src="/logo_gg.png" alt="GG Conexiones" className="sidebar-logo" />
-          <div className="sidebar-brand-text">
-            <div className="sidebar-brand-title">GG Conexiones</div>
-            <div className="sidebar-brand-sub">Gestión Inmobiliaria</div>
+          <div className="sidebar-logo-wrap">
+            <img src="/logo_gg.png" alt="GG Conexiones" className="sidebar-logo" />
           </div>
+          <div className="sidebar-brand-sub">Gestión Inmobiliaria</div>
         </div>
 
         <nav className="sidebar-nav">
@@ -121,20 +120,16 @@ export function AppLayout() {
               src="/logo_gg.png"
               alt="GG Conexiones"
               style={{
-                width: 34,
-                height: 34,
+                height: 38,
+                width: 'auto',
+                maxWidth: 132,
                 borderRadius: 8,
                 background: '#FFFFFF',
-                padding: 3,
+                padding: '4px 8px',
                 objectFit: 'contain',
               }}
             />
-            <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: 14 }}>
-                GG Conexiones
-              </div>
-              <div style={{ fontSize: 11, color: '#FFC366' }}>{fullName}</div>
-            </div>
+            <div style={{ fontSize: 11.5, color: '#FFC366', fontWeight: 600 }}>{fullName}</div>
           </div>
 
           <button

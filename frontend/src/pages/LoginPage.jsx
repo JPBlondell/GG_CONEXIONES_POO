@@ -217,29 +217,11 @@ export function LoginPage() {
     <div className="login-shell">
       <section className="login-brand-panel">
         <div className="login-brand-top">
-          <img src="/logo_gg.png" alt="Logo GG Conexiones" className="login-logo" />
-          <div>
-            <div
-              style={{
-                fontFamily: 'var(--font-heading)',
-                fontWeight: 800,
-                fontSize: 20,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              GG Conexiones
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: '#FFC366',
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Inmobiliaria &amp; Control Documental
-            </div>
+          <div className="login-logo-wrap">
+            <img src="/logo_gg.png" alt="Logo GG Conexiones" className="login-logo" />
+          </div>
+          <div className="login-brand-sub">
+            Inmobiliaria &amp; Control Documental
           </div>
         </div>
 

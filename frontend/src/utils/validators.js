@@ -6,8 +6,7 @@
 
 const RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RE_TELEFONO_CHARS = /^[0-9+()\-\s]+$/;
-const RE_DOC_IDENTIDAD = /^[A-Za-z0-9.\-\s]+$/;
-const RE_RIF = /^[A-Za-z0-9\-]+$/;
+const RE_CEDULA_RIF = /^[VEJ]-\d+$/;
 const RE_DECIMAL = /^\d+([.,]\d{1,2})?$/;
 const RE_ENTERO = /^\d+$/;
 const RE_FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -86,34 +85,33 @@ export function validarConfirmacionContrasena(nueva, confirmacion) {
   return '';
 }
 
-export function validarDocIdentidad(valor, tipoPersona = 'NATURAL') {
-  const v = String(valor ?? '').trim();
+function validarFormatoCedulaORif(valor, etiqueta, max, ejemplo) {
+  const v = String(valor ?? '').trim().toUpperCase();
   if (!v) {
-    return 'El documento de identidad es obligatorio.';
+    return `${etiqueta} es obligatorio.`;
   }
-  if (v.length > 30) {
-    return 'No puede superar 30 caracteres.';
+  if (v.length > max) {
+    return `No puede superar ${max} caracteres.`;
   }
-  if (!RE_DOC_IDENTIDAD.test(v)) {
-    return tipoPersona === 'JURIDICA'
-      ? 'Use solo letras, números y guiones (ej. J-30123456-7).'
-      : 'Use solo letras, números y guiones (ej. V-18456789).';
+  if (!/^[VEJ]/.test(v)) {
+    return `Debe comenzar con V, E o J seguido de un guion "-" y solo dígitos (ej. ${ejemplo}).`;
+  }
+  if (v.length < 2 || v[1] !== '-') {
+    return `Debe colocar únicamente un guion "-" después de la letra (ej. ${ejemplo}).`;
+  }
+  if (!RE_CEDULA_RIF.test(v)) {
+    return `Después del guion "-" solo se permiten dígitos, sin más guiones ni letras (ej. ${ejemplo}).`;
   }
   return '';
 }
 
+export function validarDocIdentidad(valor, tipoPersona = 'NATURAL') {
+  const ejemplo = tipoPersona === 'JURIDICA' ? 'J-301234567' : 'V-18456789';
+  return validarFormatoCedulaORif(valor, 'El documento de identidad', 30, ejemplo);
+}
+
 export function validarRif(valor) {
-  const v = String(valor ?? '').trim();
-  if (!v) {
-    return 'El RIF es obligatorio.';
-  }
-  if (v.length > 20) {
-    return 'El RIF no puede superar 20 caracteres.';
-  }
-  if (!RE_RIF.test(v)) {
-    return 'Use solo letras, números y guiones sin espacios (ej. V-18456789-0).';
-  }
-  return '';
+  return validarFormatoCedulaORif(valor, 'El RIF', 20, 'V-184567890');
 }
 
 export function validarDecimal(valor, etiqueta, { enteros = 10, permitirCero = false } = {}) {

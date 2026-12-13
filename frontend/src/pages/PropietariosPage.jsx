@@ -694,15 +694,19 @@ export function PropietariosPage() {
                       className={st.inputClass}
                       placeholder="V-18456789"
                       value={form.docIdentidad}
-                      onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, docIdentidad: e.target.value.toUpperCase() }))
+                      }
                       onBlur={() => markTouched('docIdentidad')}
                       aria-invalid={st.showError}
                       required
                     />
-                    {st.showError && (
+                    {st.showError ? (
                       <span className="form-error-msg" role="alert">
                         {st.message}
                       </span>
+                    ) : (
+                      <span className="form-hint">V, E o J seguido de "-" y solo dígitos.</span>
                     )}
                   </div>
                 );
@@ -718,17 +722,21 @@ export function PropietariosPage() {
                       id="owner-rif"
                       type="text"
                       className={st.inputClass}
-                      placeholder="V-18456789-0"
+                      placeholder="V-184567890"
                       value={form.rif}
-                      onChange={(e) => setForm((f) => ({ ...f, rif: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, rif: e.target.value.toUpperCase() }))
+                      }
                       onBlur={() => markTouched('rif')}
                       aria-invalid={st.showError}
                       required
                     />
-                    {st.showError && (
+                    {st.showError ? (
                       <span className="form-error-msg" role="alert">
                         {st.message}
                       </span>
+                    ) : (
+                      <span className="form-hint">V, E o J seguido de "-" y solo dígitos.</span>
                     )}
                   </div>
                 );
@@ -801,17 +809,21 @@ export function PropietariosPage() {
                       id="owner-doc-j"
                       type="text"
                       className={st.inputClass}
-                      placeholder="J-30123456-7"
+                      placeholder="J-301234567"
                       value={form.docIdentidad}
-                      onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, docIdentidad: e.target.value.toUpperCase() }))
+                      }
                       onBlur={() => markTouched('docIdentidad')}
                       aria-invalid={st.showError}
                       required
                     />
-                    {st.showError && (
+                    {st.showError ? (
                       <span className="form-error-msg" role="alert">
                         {st.message}
                       </span>
+                    ) : (
+                      <span className="form-hint">V, E o J seguido de "-" y solo dígitos.</span>
                     )}
                   </div>
                 );
