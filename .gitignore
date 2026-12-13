@@ -11,6 +11,9 @@ dependency-reduced-pom.xml
 frontend/node_modules/
 frontend/dist/
 
+# Almacenamiento local de PDFs
+storage/
+
 # Logs y archivos temporales
 *.log
 .DS_Store
