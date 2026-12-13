@@ -21,10 +21,12 @@ import com.inmobiliaria.service.SesionAsesor;
 import com.inmobiliaria.storage.AlmacenamientoDocumentos;
 import com.inmobiliaria.storage.AlmacenamientoLocal;
 import com.inmobiliaria.storage.AlmacenamientoSupabase;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.inmobiliaria.web.security.JwtService;
 import com.inmobiliaria.web.security.SesionWebAsesor;
 import com.inmobiliaria.web.service.AuthWebService;
 import com.inmobiliaria.web.service.NotificadorSmtp;
+import com.inmobiliaria.web.service.NotificadorWebhook;
 import java.nio.file.Paths;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -104,8 +106,18 @@ public class AppBeansConfig {
     @Bean
     public NotificadorCorreo notificadorCorreo(
             ObjectProvider<JavaMailSender> mailSenderProvider,
+            ObjectMapper objectMapper,
+            @Value("${inmobiliaria.mail.provider:smtp}") String mailProvider,
             @Value("${spring.mail.host:}") String mailHost,
-            @Value("${inmobiliaria.mail.from:no-reply@ggconexiones.com}") String fromAddress) {
+            @Value("${inmobiliaria.mail.from:no-reply@ggconexiones.com}") String fromAddress,
+            @Value("${inmobiliaria.mail.webhook.url:}") String webhookUrl,
+            @Value("${inmobiliaria.mail.webhook.secret:}") String webhookSecret) {
+        String proveedor = mailProvider == null ? "smtp" : mailProvider.trim().toLowerCase();
+        if ("webhook".equals(proveedor)) {
+            LOG.info("Notificador de correo activo: WEBHOOK HTTPS");
+            return new NotificadorWebhook(webhookUrl, webhookSecret, objectMapper);
+        }
+        LOG.info("Notificador de correo activo: SMTP");
         return new NotificadorSmtp(mailSenderProvider, mailHost, fromAddress);
     }
 
