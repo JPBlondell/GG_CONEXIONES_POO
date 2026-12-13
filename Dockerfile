@@ -19,7 +19,6 @@ COPY --from=build /workspace/target/sistema-inmobiliario-*.jar /app/app.jar
 ENV PORT=8080
 ENV INMOBILIARIA_STORAGE_ROOT=/app/storage/documentos_pdf
 
-VOLUME ["/app/storage"]
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

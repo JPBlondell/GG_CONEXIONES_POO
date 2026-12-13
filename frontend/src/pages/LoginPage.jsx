@@ -3,6 +3,13 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import {
+  fieldValidationState,
+  validarContrasena,
+  validarCorreo,
+  validarRequerido,
+  validarTelefono,
+} from '../utils/validators';
 
 function ArchitecturalSilhouette() {
   return (
@@ -68,6 +75,8 @@ export function LoginPage() {
   const [infoMessage, setInfoMessage] = useState('');
 
   const [loginForm, setLoginForm] = useState({ correo: '', contrasena: '' });
+  const [loginTouched, setLoginTouched] = useState({});
+
   const [regForm, setRegForm] = useState({
     nombres: '',
     apellidos: '',
@@ -75,21 +84,61 @@ export function LoginPage() {
     telefono: '',
     contrasena: '',
   });
+  const [regTouched, setRegTouched] = useState({});
+
   const [recCorreo, setRecCorreo] = useState('');
+  const [recTouched, setRecTouched] = useState({});
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
+  const loginErrors = {
+    correo: validarCorreo(loginForm.correo),
+    contrasena: validarRequerido(loginForm.contrasena, 'contraseña', 200),
+  };
+
+  const regErrors = {
+    nombres: validarRequerido(regForm.nombres, 'nombres', 100),
+    apellidos: validarRequerido(regForm.apellidos, 'apellidos', 100),
+    correo: validarCorreo(regForm.correo),
+    telefono: validarTelefono(regForm.telefono),
+    contrasena: validarContrasena(regForm.contrasena),
+  };
+
+  const recErrors = {
+    correo: validarCorreo(recCorreo),
+  };
+
+  const loginCorreoState = fieldValidationState(loginForm.correo, loginErrors.correo, loginTouched.correo);
+  const loginPassState = fieldValidationState(loginForm.contrasena, loginErrors.contrasena, loginTouched.contrasena);
+
+  const regNombresState = fieldValidationState(regForm.nombres, regErrors.nombres, regTouched.nombres);
+  const regApellidosState = fieldValidationState(regForm.apellidos, regErrors.apellidos, regTouched.apellidos);
+  const regCorreoState = fieldValidationState(regForm.correo, regErrors.correo, regTouched.correo);
+  const regTelefonoState = fieldValidationState(regForm.telefono, regErrors.telefono, regTouched.telefono);
+  const regPassState = fieldValidationState(regForm.contrasena, regErrors.contrasena, regTouched.contrasena);
+
+  const recCorreoState = fieldValidationState(recCorreo, recErrors.correo, recTouched.correo);
+
   const switchTab = (next) => {
     setTab(next);
     setError('');
     setInfoMessage('');
+    setLoginTouched({});
+    setRegTouched({});
+    setRecTouched({});
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
+    setLoginTouched({ correo: true, contrasena: true });
+    const firstErr = loginErrors.correo || loginErrors.contrasena;
+    if (firstErr) {
+      setError(firstErr);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await login(loginForm.correo.trim(), loginForm.contrasena);
@@ -105,8 +154,21 @@ export function LoginPage() {
   const handleRegistro = async (e) => {
     e.preventDefault();
     setError('');
-    if (regForm.contrasena.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres.');
+    setRegTouched({
+      nombres: true,
+      apellidos: true,
+      correo: true,
+      telefono: true,
+      contrasena: true,
+    });
+    const firstErr =
+      regErrors.nombres ||
+      regErrors.apellidos ||
+      regErrors.correo ||
+      regErrors.telefono ||
+      regErrors.contrasena;
+    if (firstErr) {
+      setError(firstErr);
       return;
     }
     setSubmitting(true);
@@ -131,6 +193,11 @@ export function LoginPage() {
     e.preventDefault();
     setError('');
     setInfoMessage('');
+    setRecTouched({ correo: true });
+    if (recErrors.correo) {
+      setError(recErrors.correo);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await authApi.recuperarContrasena(recCorreo.trim());
@@ -261,7 +328,11 @@ export function LoginPage() {
           )}
 
           {tab === 'login' && (
-            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <form
+              onSubmit={handleLogin}
+              noValidate
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
               <div className="form-field">
                 <label className="form-label" htmlFor="login-correo">
                   Correo electrónico <span className="req">*</span>
@@ -269,13 +340,20 @@ export function LoginPage() {
                 <input
                   id="login-correo"
                   type="email"
-                  className="input"
+                  className={loginCorreoState.inputClass}
                   placeholder="asesor@ggconexiones.com"
                   value={loginForm.correo}
                   onChange={(e) => setLoginForm((f) => ({ ...f, correo: e.target.value }))}
+                  onBlur={() => setLoginTouched((t) => ({ ...t, correo: true }))}
+                  aria-invalid={loginCorreoState.showError}
                   required
                   autoComplete="email"
                 />
+                {loginCorreoState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {loginCorreoState.message}
+                  </span>
+                )}
               </div>
 
               <div className="form-field">
@@ -285,13 +363,20 @@ export function LoginPage() {
                 <input
                   id="login-pass"
                   type="password"
-                  className="input"
+                  className={loginPassState.inputClass}
                   placeholder="••••••••"
                   value={loginForm.contrasena}
                   onChange={(e) => setLoginForm((f) => ({ ...f, contrasena: e.target.value }))}
+                  onBlur={() => setLoginTouched((t) => ({ ...t, contrasena: true }))}
+                  aria-invalid={loginPassState.showError}
                   required
                   autoComplete="current-password"
                 />
+                {loginPassState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {loginPassState.message}
+                  </span>
+                )}
               </div>
 
               <button
@@ -306,7 +391,11 @@ export function LoginPage() {
           )}
 
           {tab === 'registro' && (
-            <form onSubmit={handleRegistro} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form
+              onSubmit={handleRegistro}
+              noValidate
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
               <div className="form-grid">
                 <div className="form-field">
                   <label className="form-label" htmlFor="reg-nombres">
@@ -315,12 +404,19 @@ export function LoginPage() {
                   <input
                     id="reg-nombres"
                     type="text"
-                    className="input"
+                    className={regNombresState.inputClass}
                     placeholder="María Fernanda"
                     value={regForm.nombres}
                     onChange={(e) => setRegForm((f) => ({ ...f, nombres: e.target.value }))}
+                    onBlur={() => setRegTouched((t) => ({ ...t, nombres: true }))}
+                    aria-invalid={regNombresState.showError}
                     required
                   />
+                  {regNombresState.showError && (
+                    <span className="form-error-msg" role="alert">
+                      {regNombresState.message}
+                    </span>
+                  )}
                 </div>
                 <div className="form-field">
                   <label className="form-label" htmlFor="reg-apellidos">
@@ -329,12 +425,19 @@ export function LoginPage() {
                   <input
                     id="reg-apellidos"
                     type="text"
-                    className="input"
+                    className={regApellidosState.inputClass}
                     placeholder="Pérez Gómez"
                     value={regForm.apellidos}
                     onChange={(e) => setRegForm((f) => ({ ...f, apellidos: e.target.value }))}
+                    onBlur={() => setRegTouched((t) => ({ ...t, apellidos: true }))}
+                    aria-invalid={regApellidosState.showError}
                     required
                   />
+                  {regApellidosState.showError && (
+                    <span className="form-error-msg" role="alert">
+                      {regApellidosState.message}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -345,13 +448,20 @@ export function LoginPage() {
                 <input
                   id="reg-correo"
                   type="email"
-                  className="input"
+                  className={regCorreoState.inputClass}
                   placeholder="asesor@ggconexiones.com"
                   value={regForm.correo}
                   onChange={(e) => setRegForm((f) => ({ ...f, correo: e.target.value }))}
+                  onBlur={() => setRegTouched((t) => ({ ...t, correo: true }))}
+                  aria-invalid={regCorreoState.showError}
                   required
                   autoComplete="email"
                 />
+                {regCorreoState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {regCorreoState.message}
+                  </span>
+                )}
               </div>
 
               <div className="form-field">
@@ -361,12 +471,19 @@ export function LoginPage() {
                 <input
                   id="reg-telefono"
                   type="tel"
-                  className="input"
+                  className={regTelefonoState.inputClass}
                   placeholder="+58 412-5550199"
                   value={regForm.telefono}
                   onChange={(e) => setRegForm((f) => ({ ...f, telefono: e.target.value }))}
+                  onBlur={() => setRegTouched((t) => ({ ...t, telefono: true }))}
+                  aria-invalid={regTelefonoState.showError}
                   required
                 />
+                {regTelefonoState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {regTelefonoState.message}
+                  </span>
+                )}
                 <span className="form-hint">7 a 20 caracteres (dígitos, +, -, paréntesis).</span>
               </div>
 
@@ -377,14 +494,21 @@ export function LoginPage() {
                 <input
                   id="reg-pass"
                   type="password"
-                  className="input"
+                  className={regPassState.inputClass}
                   placeholder="Mínimo 8 caracteres"
                   value={regForm.contrasena}
                   onChange={(e) => setRegForm((f) => ({ ...f, contrasena: e.target.value }))}
+                  onBlur={() => setRegTouched((t) => ({ ...t, contrasena: true }))}
+                  aria-invalid={regPassState.showError}
                   required
                   minLength={8}
                   autoComplete="new-password"
                 />
+                {regPassState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {regPassState.message}
+                  </span>
+                )}
               </div>
 
               <button
@@ -399,7 +523,11 @@ export function LoginPage() {
           )}
 
           {tab === 'recuperar' && (
-            <form onSubmit={handleRecuperar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <form
+              onSubmit={handleRecuperar}
+              noValidate
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
               <div className="form-field">
                 <label className="form-label" htmlFor="rec-correo">
                   Correo registrado <span className="req">*</span>
@@ -407,13 +535,20 @@ export function LoginPage() {
                 <input
                   id="rec-correo"
                   type="email"
-                  className="input"
+                  className={recCorreoState.inputClass}
                   placeholder="asesor@ggconexiones.com"
                   value={recCorreo}
                   onChange={(e) => setRecCorreo(e.target.value)}
+                  onBlur={() => setRecTouched((t) => ({ ...t, correo: true }))}
+                  aria-invalid={recCorreoState.showError}
                   required
                   autoComplete="email"
                 />
+                {recCorreoState.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {recCorreoState.message}
+                  </span>
+                )}
                 <span className="form-hint">
                   Por seguridad, las instrucciones se envían únicamente por correo electrónico.
                 </span>

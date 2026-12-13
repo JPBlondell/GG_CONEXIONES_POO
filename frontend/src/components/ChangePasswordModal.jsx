@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { authApi } from '../api/endpoints';
 import { useToast } from '../context/ToastContext';
+import {
+  fieldValidationState,
+  validarConfirmacionContrasena,
+  validarContrasena,
+  validarRequerido,
+} from '../utils/validators';
 import { Modal } from './Modal';
 
 export function ChangePasswordModal({ open, onClose }) {
@@ -8,13 +14,25 @@ export function ChangePasswordModal({ open, onClose }) {
   const [contrasenaActual, setContrasenaActual] = useState('');
   const [contrasenaNueva, setContrasenaNueva] = useState('');
   const [confirmacion, setConfirmacion] = useState('');
+  const [touched, setTouched] = useState({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const errors = {
+    contrasenaActual: validarRequerido(contrasenaActual, 'contraseña actual', 200),
+    contrasenaNueva: validarContrasena(contrasenaNueva),
+    confirmacion: validarConfirmacionContrasena(contrasenaNueva, confirmacion),
+  };
+
+  const actualState = fieldValidationState(contrasenaActual, errors.contrasenaActual, touched.contrasenaActual);
+  const nuevaState = fieldValidationState(contrasenaNueva, errors.contrasenaNueva, touched.contrasenaNueva);
+  const confirmState = fieldValidationState(confirmacion, errors.confirmacion, touched.confirmacion);
 
   const reset = () => {
     setContrasenaActual('');
     setContrasenaNueva('');
     setConfirmacion('');
+    setTouched({});
     setError('');
   };
 
@@ -27,13 +45,11 @@ export function ChangePasswordModal({ open, onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setTouched({ contrasenaActual: true, contrasenaNueva: true, confirmacion: true });
 
-    if (contrasenaNueva.length < 8) {
-      setError('La nueva contraseña debe tener al menos 8 caracteres.');
-      return;
-    }
-    if (contrasenaNueva !== confirmacion) {
-      setError('La confirmación no coincide con la nueva contraseña.');
+    const firstErr = errors.contrasenaActual || errors.contrasenaNueva || errors.confirmacion;
+    if (firstErr) {
+      setError(firstErr);
       return;
     }
 
@@ -76,7 +92,12 @@ export function ChangePasswordModal({ open, onClose }) {
         </>
       }
     >
-      <form id="change-password-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form
+        id="change-password-form"
+        onSubmit={handleSubmit}
+        noValidate
+        style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+      >
         {error && <div className="alert alert-danger">{error}</div>}
 
         <div className="form-field">
@@ -86,12 +107,19 @@ export function ChangePasswordModal({ open, onClose }) {
           <input
             id="cp-actual"
             type="password"
-            className="input"
+            className={actualState.inputClass}
             value={contrasenaActual}
             onChange={(e) => setContrasenaActual(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, contrasenaActual: true }))}
+            aria-invalid={actualState.showError}
             required
             autoComplete="current-password"
           />
+          {actualState.showError && (
+            <span className="form-error-msg" role="alert">
+              {actualState.message}
+            </span>
+          )}
         </div>
 
         <div className="form-field">
@@ -101,13 +129,20 @@ export function ChangePasswordModal({ open, onClose }) {
           <input
             id="cp-nueva"
             type="password"
-            className="input"
+            className={nuevaState.inputClass}
             value={contrasenaNueva}
             onChange={(e) => setContrasenaNueva(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, contrasenaNueva: true }))}
+            aria-invalid={nuevaState.showError}
             required
             minLength={8}
             autoComplete="new-password"
           />
+          {nuevaState.showError && (
+            <span className="form-error-msg" role="alert">
+              {nuevaState.message}
+            </span>
+          )}
           <span className="form-hint">Mínimo 8 caracteres.</span>
         </div>
 
@@ -118,13 +153,20 @@ export function ChangePasswordModal({ open, onClose }) {
           <input
             id="cp-confirm"
             type="password"
-            className="input"
+            className={confirmState.inputClass}
             value={confirmacion}
             onChange={(e) => setConfirmacion(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, confirmacion: true }))}
+            aria-invalid={confirmState.showError}
             required
             minLength={8}
             autoComplete="new-password"
           />
+          {confirmState.showError && (
+            <span className="form-error-msg" role="alert">
+              {confirmState.message}
+            </span>
+          )}
         </div>
       </form>
     </Modal>

@@ -877,6 +877,71 @@ textarea {
   box-shadow: 0 0 0 3px rgba(11, 34, 101, 0.12);
 }
 
+.input.input-error,
+.select.input-error,
+.textarea.input-error {
+  border-color: var(--danger);
+  background: #FFFBFB;
+}
+
+.input.input-error:focus,
+.select.input-error:focus,
+.textarea.input-error:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(197, 34, 31, 0.14);
+}
+
+.input.input-valid,
+.select.input-valid,
+.textarea.input-valid {
+  border-color: #79C797;
+}
+
+.input.input-valid:focus,
+.select.input-valid:focus,
+.textarea.input-valid:focus {
+  border-color: var(--success);
+  box-shadow: 0 0 0 3px rgba(21, 127, 61, 0.12);
+}
+
+.form-error-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--danger);
+  line-height: 1.35;
+  animation: fadeInError 140ms ease;
+}
+
+.form-error-msg::before {
+  content: '!';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+@keyframes fadeInError {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .textarea {
   min-height: 78px;
   resize: vertical;

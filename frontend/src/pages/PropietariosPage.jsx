@@ -28,6 +28,14 @@ import {
   formatDateTime,
   labelTipoPropiedad,
 } from '../utils/format';
+import {
+  fieldValidationState,
+  validarDocIdentidad,
+  validarFechaVencimiento,
+  validarRequerido,
+  validarRif,
+  validarTelefono,
+} from '../utils/validators';
 
 const EMPTY_OWNER = {
   tipoPersona: 'NATURAL',
@@ -54,6 +62,7 @@ export function PropietariosPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingOwner, setEditingOwner] = useState(null);
   const [form, setForm] = useState(EMPTY_OWNER);
+  const [touched, setTouched] = useState({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -64,6 +73,7 @@ export function PropietariosPage() {
     ACTA_CONJUNTIVA: '',
     ACTA_ASAMBLEAS: '',
   });
+  const [vencTouched, setVencTouched] = useState({});
   const [uploadingActa, setUploadingActa] = useState('');
   const [auditingActa, setAuditingActa] = useState('');
 
@@ -81,6 +91,7 @@ export function PropietariosPage() {
     if (location.state?.openNew) {
       setEditingOwner(null);
       setForm(EMPTY_OWNER);
+      setTouched({});
       setFormError('');
       setFormOpen(true);
     }
@@ -138,6 +149,7 @@ export function PropietariosPage() {
   const openCreate = () => {
     setEditingOwner(null);
     setForm(EMPTY_OWNER);
+    setTouched({});
     setFormError('');
     setFormOpen(true);
   };
@@ -154,14 +166,30 @@ export function PropietariosPage() {
       nombreEmpresa: owner.nombreEmpresa || '',
       nombreRepresentanteLegal: owner.nombreRepresentanteLegal || '',
     });
+    setTouched({});
     setFormError('');
     setFormOpen(true);
+  };
+
+  const closeFormModal = () => {
+    if (saving) return;
+    setFormOpen(false);
+    setTouched({});
+    setFormError('');
+  };
+
+  const handleTipoPersonaChange = (nextTipo) => {
+    setForm((f) => ({ ...f, tipoPersona: nextTipo }));
+    setTouched((prev) => ({
+      nroTelefono: prev.nroTelefono,
+    }));
   };
 
   const openDetail = async (idPersona) => {
     setDetailOpen(true);
     setDetailLoading(true);
     setDetailOwner(null);
+    setVencTouched({});
     try {
       const det = await propietariosApi.obtener(idPersona);
       setDetailOwner(det);
@@ -190,9 +218,52 @@ export function PropietariosPage() {
     }
   };
 
+  const ownerErrors = {
+    nombres:
+      form.tipoPersona === 'NATURAL' ? validarRequerido(form.nombres, 'nombres', 100) : '',
+    apellidos:
+      form.tipoPersona === 'NATURAL' ? validarRequerido(form.apellidos, 'apellidos', 100) : '',
+    rif: form.tipoPersona === 'NATURAL' ? validarRif(form.rif) : '',
+    nombreEmpresa:
+      form.tipoPersona === 'JURIDICA'
+        ? validarRequerido(form.nombreEmpresa, 'nombre de la empresa', 150)
+        : '',
+    nombreRepresentanteLegal:
+      form.tipoPersona === 'JURIDICA'
+        ? validarRequerido(form.nombreRepresentanteLegal, 'representante legal', 150)
+        : '',
+    docIdentidad: validarDocIdentidad(form.docIdentidad, form.tipoPersona),
+    nroTelefono: validarTelefono(form.nroTelefono),
+  };
+
+  const ownerFieldState = (name) =>
+    fieldValidationState(form[name], ownerErrors[name], touched[name]);
+
+  const markTouched = (name) => setTouched((prev) => ({ ...prev, [name]: true }));
+
   const handleSave = async (e) => {
     e.preventDefault();
     setFormError('');
+
+    const activeFields =
+      form.tipoPersona === 'NATURAL'
+        ? ['nombres', 'apellidos', 'docIdentidad', 'rif', 'nroTelefono']
+        : ['nombreEmpresa', 'nombreRepresentanteLegal', 'docIdentidad', 'nroTelefono'];
+
+    setTouched((prev) => {
+      const next = { ...prev };
+      for (const k of activeFields) {
+        next[k] = true;
+      }
+      return next;
+    });
+
+    const firstErr = activeFields.map((k) => ownerErrors[k]).find(Boolean);
+    if (firstErr) {
+      setFormError(firstErr);
+      return;
+    }
+
     setSaving(true);
 
     const payload = {
@@ -219,6 +290,7 @@ export function PropietariosPage() {
         toast.success(`Propietario ${created.nombreCompleto} registrado.`);
       }
       setFormOpen(false);
+      setTouched({});
       refrescarListaActual();
     } catch (err) {
       setFormError(err.message || 'No se pudo guardar el propietario.');
@@ -503,7 +575,7 @@ export function PropietariosPage() {
       {/* Modal Crear / Editar Propietario */}
       <Modal
         open={formOpen}
-        onClose={() => !saving && setFormOpen(false)}
+        onClose={closeFormModal}
         title={editingOwner ? `Editar Propietario #${editingOwner.idPersona}` : 'Nuevo Propietario'}
         subtitle={
           editingOwner
@@ -516,7 +588,7 @@ export function PropietariosPage() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setFormOpen(false)}
+              onClick={closeFormModal}
               disabled={saving}
             >
               Cancelar
@@ -532,7 +604,7 @@ export function PropietariosPage() {
           </>
         }
       >
-        <form id="owner-form" onSubmit={handleSave} className="form-grid">
+        <form id="owner-form" onSubmit={handleSave} noValidate className="form-grid">
           {formError && (
             <div className="alert alert-danger full" style={{ gridColumn: '1 / -1' }}>
               {formError}
@@ -547,7 +619,7 @@ export function PropietariosPage() {
               id="owner-tipo"
               className="select"
               value={form.tipoPersona}
-              onChange={(e) => setForm((f) => ({ ...f, tipoPersona: e.target.value }))}
+              onChange={(e) => handleTipoPersonaChange(e.target.value)}
               disabled={Boolean(editingOwner)}
             >
               <option value="NATURAL">Persona Natural</option>
@@ -557,126 +629,222 @@ export function PropietariosPage() {
 
           {form.tipoPersona === 'NATURAL' ? (
             <>
-              <div className="form-field">
-                <label className="form-label" htmlFor="owner-nombres">
-                  Nombres <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-nombres"
-                  type="text"
-                  className="input"
-                  placeholder="Carlos Eduardo"
-                  value={form.nombres}
-                  onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="owner-apellidos">
-                  Apellidos <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-apellidos"
-                  type="text"
-                  className="input"
-                  placeholder="Mendoza Ríos"
-                  value={form.apellidos}
-                  onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="owner-doc">
-                  Cédula / Doc. Identidad <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-doc"
-                  type="text"
-                  className="input"
-                  placeholder="V-18456789"
-                  value={form.docIdentidad}
-                  onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="owner-rif">
-                  RIF <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-rif"
-                  type="text"
-                  className="input"
-                  placeholder="V-18456789-0"
-                  value={form.rif}
-                  onChange={(e) => setForm((f) => ({ ...f, rif: e.target.value }))}
-                  required
-                />
-              </div>
+              {(() => {
+                const st = ownerFieldState('nombres');
+                return (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="owner-nombres">
+                      Nombres <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-nombres"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="Carlos Eduardo"
+                      value={form.nombres}
+                      onChange={(e) => setForm((f) => ({ ...f, nombres: e.target.value }))}
+                      onBlur={() => markTouched('nombres')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const st = ownerFieldState('apellidos');
+                return (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="owner-apellidos">
+                      Apellidos <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-apellidos"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="Mendoza Ríos"
+                      value={form.apellidos}
+                      onChange={(e) => setForm((f) => ({ ...f, apellidos: e.target.value }))}
+                      onBlur={() => markTouched('apellidos')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const st = ownerFieldState('docIdentidad');
+                return (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="owner-doc">
+                      Cédula / Doc. Identidad <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-doc"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="V-18456789"
+                      value={form.docIdentidad}
+                      onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
+                      onBlur={() => markTouched('docIdentidad')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const st = ownerFieldState('rif');
+                return (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="owner-rif">
+                      RIF <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-rif"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="V-18456789-0"
+                      value={form.rif}
+                      onChange={(e) => setForm((f) => ({ ...f, rif: e.target.value }))}
+                      onBlur={() => markTouched('rif')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <>
-              <div className="form-field full">
-                <label className="form-label" htmlFor="owner-empresa">
-                  Nombre de la Empresa / Razón Social <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-empresa"
-                  type="text"
-                  className="input"
-                  placeholder="Inversiones Horizontes C.A."
-                  value={form.nombreEmpresa}
-                  onChange={(e) => setForm((f) => ({ ...f, nombreEmpresa: e.target.value }))}
-                  required
-                />
-              </div>
-              <div className="form-field full">
-                <label className="form-label" htmlFor="owner-rep">
-                  Representante Legal <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-rep"
-                  type="text"
-                  className="input"
-                  placeholder="Ing. Alejandro Suárez"
-                  value={form.nombreRepresentanteLegal}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, nombreRepresentanteLegal: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="form-field">
-                <label className="form-label" htmlFor="owner-doc-j">
-                  RIF / Documento de Identidad <span className="req">*</span>
-                </label>
-                <input
-                  id="owner-doc-j"
-                  type="text"
-                  className="input"
-                  placeholder="J-30123456-7"
-                  value={form.docIdentidad}
-                  onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
-                  required
-                />
-              </div>
+              {(() => {
+                const st = ownerFieldState('nombreEmpresa');
+                return (
+                  <div className="form-field full">
+                    <label className="form-label" htmlFor="owner-empresa">
+                      Nombre de la Empresa / Razón Social <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-empresa"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="Inversiones Horizontes C.A."
+                      value={form.nombreEmpresa}
+                      onChange={(e) => setForm((f) => ({ ...f, nombreEmpresa: e.target.value }))}
+                      onBlur={() => markTouched('nombreEmpresa')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const st = ownerFieldState('nombreRepresentanteLegal');
+                return (
+                  <div className="form-field full">
+                    <label className="form-label" htmlFor="owner-rep">
+                      Representante Legal <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-rep"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="Ing. Alejandro Suárez"
+                      value={form.nombreRepresentanteLegal}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, nombreRepresentanteLegal: e.target.value }))
+                      }
+                      onBlur={() => markTouched('nombreRepresentanteLegal')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+              {(() => {
+                const st = ownerFieldState('docIdentidad');
+                return (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="owner-doc-j">
+                      RIF / Documento de Identidad <span className="req">*</span>
+                    </label>
+                    <input
+                      id="owner-doc-j"
+                      type="text"
+                      className={st.inputClass}
+                      placeholder="J-30123456-7"
+                      value={form.docIdentidad}
+                      onChange={(e) => setForm((f) => ({ ...f, docIdentidad: e.target.value }))}
+                      onBlur={() => markTouched('docIdentidad')}
+                      aria-invalid={st.showError}
+                      required
+                    />
+                    {st.showError && (
+                      <span className="form-error-msg" role="alert">
+                        {st.message}
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
             </>
           )}
 
-          <div className={`form-field ${form.tipoPersona === 'NATURAL' ? 'full' : ''}`}>
-            <label className="form-label" htmlFor="owner-tel">
-              Teléfono de contacto <span className="req">*</span>
-            </label>
-            <input
-              id="owner-tel"
-              type="tel"
-              className="input"
-              placeholder="+58 414-5550101"
-              value={form.nroTelefono}
-              onChange={(e) => setForm((f) => ({ ...f, nroTelefono: e.target.value }))}
-              required
-            />
-          </div>
+          {(() => {
+            const st = ownerFieldState('nroTelefono');
+            return (
+              <div className={`form-field ${form.tipoPersona === 'NATURAL' ? 'full' : ''}`}>
+                <label className="form-label" htmlFor="owner-tel">
+                  Teléfono de contacto <span className="req">*</span>
+                </label>
+                <input
+                  id="owner-tel"
+                  type="tel"
+                  className={st.inputClass}
+                  placeholder="+58 414-5550101"
+                  value={form.nroTelefono}
+                  onChange={(e) => setForm((f) => ({ ...f, nroTelefono: e.target.value }))}
+                  onBlur={() => markTouched('nroTelefono')}
+                  aria-invalid={st.showError}
+                  required
+                />
+                {st.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {st.message}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </form>
       </Modal>
 
@@ -829,20 +997,40 @@ export function PropietariosPage() {
                             </div>
                           )}
 
-                          <div className="form-field">
-                            <label className="form-label" htmlFor={`venc-${clave}`}>
-                              Fecha de vencimiento (opcional)
-                            </label>
-                            <input
-                              id={`venc-${clave}`}
-                              type="date"
-                              className="input"
-                              value={vencimientos[clave] || ''}
-                              onChange={(e) =>
-                                setVencimientos((prev) => ({ ...prev, [clave]: e.target.value }))
-                              }
-                            />
-                          </div>
+                          {(() => {
+                            const vencVal = vencimientos[clave] || '';
+                            const vencErr = validarFechaVencimiento(vencVal);
+                            const vencSt = fieldValidationState(
+                              vencVal,
+                              vencErr,
+                              Boolean(vencTouched[clave])
+                            );
+                            return (
+                              <div className="form-field">
+                                <label className="form-label" htmlFor={`venc-${clave}`}>
+                                  Fecha de vencimiento (opcional)
+                                </label>
+                                <input
+                                  id={`venc-${clave}`}
+                                  type="date"
+                                  className={vencSt.inputClass}
+                                  value={vencVal}
+                                  onChange={(e) =>
+                                    setVencimientos((prev) => ({ ...prev, [clave]: e.target.value }))
+                                  }
+                                  onBlur={() =>
+                                    setVencTouched((prev) => ({ ...prev, [clave]: true }))
+                                  }
+                                  aria-invalid={vencSt.showError}
+                                />
+                                {vencSt.showError && (
+                                  <span className="form-error-msg" role="alert">
+                                    {vencSt.message}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                           <PdfDropZone
                             label={doc?.cargado ? 'Reemplazar acta PDF' : 'Subir acta PDF'}

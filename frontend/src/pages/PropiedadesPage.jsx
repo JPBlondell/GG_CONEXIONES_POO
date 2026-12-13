@@ -26,6 +26,13 @@ import {
   formatCurrency,
   labelTipoPropiedad,
 } from '../utils/format';
+import {
+  fieldValidationState,
+  validarDecimal,
+  validarEnteroNoNegativo,
+  validarOpcional,
+  validarRequerido,
+} from '../utils/validators';
 
 const EMPTY_FORM = {
   tipoPropiedad: 'CASA',
@@ -54,6 +61,26 @@ const EMPTY_FORM = {
   ubicacionLocal: '',
 };
 
+const SUBTYPE_FIELDS = {
+  CASA: ['tipoDeCasa'],
+  APARTAMENTO: ['tipoApto', 'piso', 'nroApto', 'puestosEstacionamiento'],
+  OFICINA: ['tipoEdificacion', 'puestosEstacionamiento'],
+  TERRENO: ['varUrbanaTerreno', 'topografia'],
+  LOCAL_COMERCIAL: ['ubicacionLocal'],
+};
+
+const ALL_SUBTYPE_FIELDS = [
+  'tipoDeCasa',
+  'tipoApto',
+  'piso',
+  'nroApto',
+  'puestosEstacionamiento',
+  'tipoEdificacion',
+  'varUrbanaTerreno',
+  'topografia',
+  'ubicacionLocal',
+];
+
 export function PropiedadesPage() {
   const toast = useToast();
   const location = useLocation();
@@ -70,6 +97,7 @@ export function PropiedadesPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [touched, setTouched] = useState({});
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -84,6 +112,9 @@ export function PropiedadesPage() {
 
   useEffect(() => {
     if (location.state?.openNew) {
+      setFormError('');
+      setForm(EMPTY_FORM);
+      setTouched({});
       setCreateOpen(true);
     }
   }, [location.state]);
@@ -126,22 +157,99 @@ export function PropiedadesPage() {
     }
   };
 
+  const formErrors = {
+    mts2: validarDecimal(form.mts2, 'superficie (m²)', { enteros: 10, permitirCero: false }),
+    precio: validarDecimal(form.precio, 'precio', { enteros: 13, permitirCero: false }),
+    direccion: validarRequerido(form.direccion, 'dirección', 255),
+    descripcion: validarOpcional(form.descripcion, 5000),
+    tipoDeCasa:
+      form.tipoPropiedad === 'CASA' ? validarRequerido(form.tipoDeCasa, 'tipo de casa', 50) : '',
+    tipoApto:
+      form.tipoPropiedad === 'APARTAMENTO'
+        ? validarRequerido(form.tipoApto, 'tipo de apartamento', 50)
+        : '',
+    piso:
+      form.tipoPropiedad === 'APARTAMENTO' ? validarRequerido(form.piso, 'piso', 10) : '',
+    nroApto:
+      form.tipoPropiedad === 'APARTAMENTO'
+        ? validarRequerido(form.nroApto, 'nro. de apartamento', 10)
+        : '',
+    puestosEstacionamiento:
+      form.tipoPropiedad === 'APARTAMENTO' || form.tipoPropiedad === 'OFICINA'
+        ? validarEnteroNoNegativo(form.puestosEstacionamiento, 'Puestos de estacionamiento', 999)
+        : '',
+    tipoEdificacion:
+      form.tipoPropiedad === 'OFICINA'
+        ? validarRequerido(form.tipoEdificacion, 'tipo de edificación', 50)
+        : '',
+    varUrbanaTerreno:
+      form.tipoPropiedad === 'TERRENO'
+        ? validarRequerido(form.varUrbanaTerreno, 'variable urbana', 100)
+        : '',
+    topografia:
+      form.tipoPropiedad === 'TERRENO' ? validarRequerido(form.topografia, 'topografía', 50) : '',
+    ubicacionLocal:
+      form.tipoPropiedad === 'LOCAL_COMERCIAL'
+        ? validarRequerido(form.ubicacionLocal, 'ubicación del local', 150)
+        : '',
+  };
+
+  const fieldState = (name, baseClass = 'input') =>
+    fieldValidationState(form[name], formErrors[name], touched[name], baseClass);
+
+  const markTouched = (name) => setTouched((prev) => ({ ...prev, [name]: true }));
+
+  const closeCreateModal = () => {
+    if (creating) return;
+    setCreateOpen(false);
+    setTouched({});
+    setFormError('');
+  };
+
+  const handleTipoChange = (nextTipo) => {
+    setForm((f) => ({ ...f, tipoPropiedad: nextTipo }));
+    setTouched((prev) => {
+      const next = { ...prev };
+      for (const k of ALL_SUBTYPE_FIELDS) {
+        delete next[k];
+      }
+      return next;
+    });
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     setFormError('');
 
-    const precioNum = Number(String(form.precio).replace(',', '.'));
-    if (Number.isNaN(precioNum) || precioNum <= 0) {
-      setFormError('Ingrese un precio numérico mayor que cero.');
+    const activeFields = [
+      'mts2',
+      'precio',
+      'direccion',
+      'descripcion',
+      ...(SUBTYPE_FIELDS[form.tipoPropiedad] || []),
+    ];
+    setTouched((prev) => {
+      const next = { ...prev };
+      for (const k of activeFields) {
+        next[k] = true;
+      }
+      return next;
+    });
+
+    const firstErr = activeFields.map((k) => formErrors[k]).find(Boolean);
+    if (firstErr) {
+      setFormError(firstErr);
       return;
     }
 
-    const puestosInt = Number.parseInt(form.puestosEstacionamiento || '0', 10);
+    const precioNum = Number(String(form.precio).trim().replace(',', '.'));
+    const puestosRaw = String(form.puestosEstacionamiento ?? '').trim();
+    const puestosInt = puestosRaw ? Number.parseInt(puestosRaw, 10) : 0;
 
     const payload = {
       tipoPropiedad: form.tipoPropiedad,
       tipoOperacion: form.tipoOperacion,
-      mts2: form.mts2.trim(),
+      mts2: form.mts2.trim().replace(',', '.'),
       precio: precioNum,
       direccion: form.direccion.trim(),
       descripcion: form.descripcion.trim(),
@@ -171,6 +279,7 @@ export function PropiedadesPage() {
       toast.success(`Propiedad #${creada.idPropiedad} registrada correctamente.`);
       setCreateOpen(false);
       setForm(EMPTY_FORM);
+      setTouched({});
       cargar(filters);
     } catch (err) {
       setFormError(err.message || 'No se pudo registrar la propiedad.');
@@ -242,6 +351,7 @@ export function PropiedadesPage() {
             onClick={() => {
               setFormError('');
               setForm(EMPTY_FORM);
+              setTouched({});
               setCreateOpen(true);
             }}
           >
@@ -417,7 +527,7 @@ export function PropiedadesPage() {
       {/* Modal Nueva Propiedad */}
       <Modal
         open={createOpen}
-        onClose={() => !creating && setCreateOpen(false)}
+        onClose={closeCreateModal}
         title="Nueva Propiedad"
         subtitle="Complete los datos generales y las características específicas según el tipo de inmueble"
         size="lg"
@@ -426,7 +536,7 @@ export function PropiedadesPage() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => setCreateOpen(false)}
+              onClick={closeCreateModal}
               disabled={creating}
             >
               Cancelar
@@ -442,7 +552,7 @@ export function PropiedadesPage() {
           </>
         }
       >
-        <form id="create-propiedad-form" onSubmit={handleCreate} className="form-grid">
+        <form id="create-propiedad-form" onSubmit={handleCreate} noValidate className="form-grid">
           {formError && (
             <div className="alert alert-danger full" style={{ gridColumn: '1 / -1' }}>
               {formError}
@@ -457,7 +567,7 @@ export function PropiedadesPage() {
               id="prop-tipo"
               className="select"
               value={form.tipoPropiedad}
-              onChange={(e) => setForm((f) => ({ ...f, tipoPropiedad: e.target.value }))}
+              onChange={(e) => handleTipoChange(e.target.value)}
             >
               {TIPOS_PROPIEDAD.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -485,37 +595,61 @@ export function PropiedadesPage() {
             </select>
           </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="prop-mts2">
-              Superficie (m²) <span className="req">*</span>
-            </label>
-            <input
-              id="prop-mts2"
-              type="text"
-              className="input"
-              placeholder="Ej. 145.50"
-              value={form.mts2}
-              onChange={(e) => setForm((f) => ({ ...f, mts2: e.target.value }))}
-              required
-            />
-          </div>
+          {(() => {
+            const st = fieldState('mts2');
+            return (
+              <div className="form-field">
+                <label className="form-label" htmlFor="prop-mts2">
+                  Superficie (m²) <span className="req">*</span>
+                </label>
+                <input
+                  id="prop-mts2"
+                  type="text"
+                  inputMode="decimal"
+                  className={st.inputClass}
+                  placeholder="Ej. 145.50"
+                  value={form.mts2}
+                  onChange={(e) => setForm((f) => ({ ...f, mts2: e.target.value }))}
+                  onBlur={() => markTouched('mts2')}
+                  aria-invalid={st.showError}
+                  required
+                />
+                {st.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {st.message}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="prop-precio">
-              Precio (USD) <span className="req">*</span>
-            </label>
-            <input
-              id="prop-precio"
-              type="number"
-              step="0.01"
-              min="0.01"
-              className="input"
-              placeholder="Ej. 185000.00"
-              value={form.precio}
-              onChange={(e) => setForm((f) => ({ ...f, precio: e.target.value }))}
-              required
-            />
-          </div>
+          {(() => {
+            const st = fieldState('precio');
+            return (
+              <div className="form-field">
+                <label className="form-label" htmlFor="prop-precio">
+                  Precio (USD) <span className="req">*</span>
+                </label>
+                <input
+                  id="prop-precio"
+                  type="text"
+                  inputMode="decimal"
+                  className={st.inputClass}
+                  placeholder="Ej. 185000.00"
+                  value={form.precio}
+                  onChange={(e) => setForm((f) => ({ ...f, precio: e.target.value }))}
+                  onBlur={() => markTouched('precio')}
+                  aria-invalid={st.showError}
+                  required
+                />
+                {st.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {st.message}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="form-field">
             <label className="form-label" htmlFor="prop-estado">
@@ -535,33 +669,57 @@ export function PropiedadesPage() {
             </select>
           </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="prop-dir">
-              Dirección <span className="req">*</span>
-            </label>
-            <input
-              id="prop-dir"
-              type="text"
-              className="input"
-              placeholder="Av. Principal, Urb. Altamira..."
-              value={form.direccion}
-              onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
-              required
-            />
-          </div>
+          {(() => {
+            const st = fieldState('direccion');
+            return (
+              <div className="form-field">
+                <label className="form-label" htmlFor="prop-dir">
+                  Dirección <span className="req">*</span>
+                </label>
+                <input
+                  id="prop-dir"
+                  type="text"
+                  className={st.inputClass}
+                  placeholder="Av. Principal, Urb. Altamira..."
+                  value={form.direccion}
+                  onChange={(e) => setForm((f) => ({ ...f, direccion: e.target.value }))}
+                  onBlur={() => markTouched('direccion')}
+                  aria-invalid={st.showError}
+                  required
+                />
+                {st.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {st.message}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
-          <div className="form-field full">
-            <label className="form-label" htmlFor="prop-desc">
-              Descripción
-            </label>
-            <textarea
-              id="prop-desc"
-              className="textarea"
-              placeholder="Detalles arquitectónicos, acabados, puntos de interés..."
-              value={form.descripcion}
-              onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
-            />
-          </div>
+          {(() => {
+            const st = fieldState('descripcion', 'textarea');
+            return (
+              <div className="form-field full">
+                <label className="form-label" htmlFor="prop-desc">
+                  Descripción
+                </label>
+                <textarea
+                  id="prop-desc"
+                  className={st.inputClass}
+                  placeholder="Detalles arquitectónicos, acabados, puntos de interés..."
+                  value={form.descripcion}
+                  onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
+                  onBlur={() => markTouched('descripcion')}
+                  aria-invalid={st.showError}
+                />
+                {st.showError && (
+                  <span className="form-error-msg" role="alert">
+                    {st.message}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Campos dinamicos por subtipo */}
           <div className="subtype-box">
@@ -571,20 +729,32 @@ export function PropiedadesPage() {
 
             {form.tipoPropiedad === 'CASA' && (
               <div className="form-grid">
-                <div className="form-field">
-                  <label className="form-label" htmlFor="casa-tipo">
-                    Tipo de Casa <span className="req">*</span>
-                  </label>
-                  <input
-                    id="casa-tipo"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. Quinta, Townhouse, Unifamiliar"
-                    value={form.tipoDeCasa}
-                    onChange={(e) => setForm((f) => ({ ...f, tipoDeCasa: e.target.value }))}
-                    required
-                  />
-                </div>
+                {(() => {
+                  const st = fieldState('tipoDeCasa');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="casa-tipo">
+                        Tipo de Casa <span className="req">*</span>
+                      </label>
+                      <input
+                        id="casa-tipo"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. Quinta, Townhouse, Unifamiliar"
+                        value={form.tipoDeCasa}
+                        onChange={(e) => setForm((f) => ({ ...f, tipoDeCasa: e.target.value }))}
+                        onBlur={() => markTouched('tipoDeCasa')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="form-field" style={{ justifyContent: 'flex-end' }}>
                   <label className="checkbox-row">
                     <input
@@ -602,64 +772,112 @@ export function PropiedadesPage() {
 
             {form.tipoPropiedad === 'APARTAMENTO' && (
               <div className="form-grid">
-                <div className="form-field">
-                  <label className="form-label" htmlFor="apto-tipo">
-                    Tipo de Apartamento <span className="req">*</span>
-                  </label>
-                  <input
-                    id="apto-tipo"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. Estándar, Penthouse, Dúplex"
-                    value={form.tipoApto}
-                    onChange={(e) => setForm((f) => ({ ...f, tipoApto: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="apto-piso">
-                    Piso <span className="req">*</span>
-                  </label>
-                  <input
-                    id="apto-piso"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. 5, PB, PH"
-                    value={form.piso}
-                    onChange={(e) => setForm((f) => ({ ...f, piso: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="apto-nro">
-                    Nro. de Apartamento <span className="req">*</span>
-                  </label>
-                  <input
-                    id="apto-nro"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. 5-B"
-                    value={form.nroApto}
-                    onChange={(e) => setForm((f) => ({ ...f, nroApto: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="apto-puestos">
-                    Puestos de Estacionamiento
-                  </label>
-                  <input
-                    id="apto-puestos"
-                    type="number"
-                    min="0"
-                    max="50"
-                    className="input"
-                    value={form.puestosEstacionamiento}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, puestosEstacionamiento: e.target.value }))
-                    }
-                  />
-                </div>
+                {(() => {
+                  const st = fieldState('tipoApto');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="apto-tipo">
+                        Tipo de Apartamento <span className="req">*</span>
+                      </label>
+                      <input
+                        id="apto-tipo"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. Estándar, Penthouse, Dúplex"
+                        value={form.tipoApto}
+                        onChange={(e) => setForm((f) => ({ ...f, tipoApto: e.target.value }))}
+                        onBlur={() => markTouched('tipoApto')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const st = fieldState('piso');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="apto-piso">
+                        Piso <span className="req">*</span>
+                      </label>
+                      <input
+                        id="apto-piso"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. 5, PB, PH"
+                        value={form.piso}
+                        onChange={(e) => setForm((f) => ({ ...f, piso: e.target.value }))}
+                        onBlur={() => markTouched('piso')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const st = fieldState('nroApto');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="apto-nro">
+                        Nro. de Apartamento <span className="req">*</span>
+                      </label>
+                      <input
+                        id="apto-nro"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. 5-B"
+                        value={form.nroApto}
+                        onChange={(e) => setForm((f) => ({ ...f, nroApto: e.target.value }))}
+                        onBlur={() => markTouched('nroApto')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const st = fieldState('puestosEstacionamiento');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="apto-puestos">
+                        Puestos de Estacionamiento
+                      </label>
+                      <input
+                        id="apto-puestos"
+                        type="text"
+                        inputMode="numeric"
+                        className={st.inputClass}
+                        placeholder="Ej. 2"
+                        value={form.puestosEstacionamiento}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, puestosEstacionamiento: e.target.value }))
+                        }
+                        onBlur={() => markTouched('puestosEstacionamiento')}
+                        aria-invalid={st.showError}
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="form-field full">
                   <label className="checkbox-row">
                     <input
@@ -675,36 +893,62 @@ export function PropiedadesPage() {
 
             {form.tipoPropiedad === 'OFICINA' && (
               <div className="form-grid">
-                <div className="form-field">
-                  <label className="form-label" htmlFor="ofi-edif">
-                    Tipo de Edificación <span className="req">*</span>
-                  </label>
-                  <input
-                    id="ofi-edif"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. Torre Empresarial, Centro Profesional"
-                    value={form.tipoEdificacion}
-                    onChange={(e) => setForm((f) => ({ ...f, tipoEdificacion: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="ofi-puestos">
-                    Puestos de Estacionamiento
-                  </label>
-                  <input
-                    id="ofi-puestos"
-                    type="number"
-                    min="0"
-                    max="100"
-                    className="input"
-                    value={form.puestosEstacionamiento}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, puestosEstacionamiento: e.target.value }))
-                    }
-                  />
-                </div>
+                {(() => {
+                  const st = fieldState('tipoEdificacion');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="ofi-edif">
+                        Tipo de Edificación <span className="req">*</span>
+                      </label>
+                      <input
+                        id="ofi-edif"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. Torre Empresarial, Centro Profesional"
+                        value={form.tipoEdificacion}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, tipoEdificacion: e.target.value }))
+                        }
+                        onBlur={() => markTouched('tipoEdificacion')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const st = fieldState('puestosEstacionamiento');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="ofi-puestos">
+                        Puestos de Estacionamiento
+                      </label>
+                      <input
+                        id="ofi-puestos"
+                        type="text"
+                        inputMode="numeric"
+                        className={st.inputClass}
+                        placeholder="Ej. 4"
+                        value={form.puestosEstacionamiento}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, puestosEstacionamiento: e.target.value }))
+                        }
+                        onBlur={() => markTouched('puestosEstacionamiento')}
+                        aria-invalid={st.showError}
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="form-field full">
                   <label className="checkbox-row">
                     <input
@@ -722,53 +966,93 @@ export function PropiedadesPage() {
 
             {form.tipoPropiedad === 'TERRENO' && (
               <div className="form-grid">
-                <div className="form-field">
-                  <label className="form-label" htmlFor="ter-var">
-                    Variable Urbana <span className="req">*</span>
-                  </label>
-                  <input
-                    id="ter-var"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. R4 Residencial, C2 Comercial"
-                    value={form.varUrbanaTerreno}
-                    onChange={(e) => setForm((f) => ({ ...f, varUrbanaTerreno: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="ter-topo">
-                    Topografía <span className="req">*</span>
-                  </label>
-                  <input
-                    id="ter-topo"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. Plana, Pendiente suave"
-                    value={form.topografia}
-                    onChange={(e) => setForm((f) => ({ ...f, topografia: e.target.value }))}
-                    required
-                  />
-                </div>
+                {(() => {
+                  const st = fieldState('varUrbanaTerreno');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="ter-var">
+                        Variable Urbana <span className="req">*</span>
+                      </label>
+                      <input
+                        id="ter-var"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. R4 Residencial, C2 Comercial"
+                        value={form.varUrbanaTerreno}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, varUrbanaTerreno: e.target.value }))
+                        }
+                        onBlur={() => markTouched('varUrbanaTerreno')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const st = fieldState('topografia');
+                  return (
+                    <div className="form-field">
+                      <label className="form-label" htmlFor="ter-topo">
+                        Topografía <span className="req">*</span>
+                      </label>
+                      <input
+                        id="ter-topo"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. Plana, Pendiente suave"
+                        value={form.topografia}
+                        onChange={(e) => setForm((f) => ({ ...f, topografia: e.target.value }))}
+                        onBlur={() => markTouched('topografia')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
             {form.tipoPropiedad === 'LOCAL_COMERCIAL' && (
               <div className="form-grid">
-                <div className="form-field full">
-                  <label className="form-label" htmlFor="loc-ubic">
-                    Ubicación del Local <span className="req">*</span>
-                  </label>
-                  <input
-                    id="loc-ubic"
-                    type="text"
-                    className="input"
-                    placeholder="Ej. Centro Comercial Nivel Feria, Pie de calle"
-                    value={form.ubicacionLocal}
-                    onChange={(e) => setForm((f) => ({ ...f, ubicacionLocal: e.target.value }))}
-                    required
-                  />
-                </div>
+                {(() => {
+                  const st = fieldState('ubicacionLocal');
+                  return (
+                    <div className="form-field full">
+                      <label className="form-label" htmlFor="loc-ubic">
+                        Ubicación del Local <span className="req">*</span>
+                      </label>
+                      <input
+                        id="loc-ubic"
+                        type="text"
+                        className={st.inputClass}
+                        placeholder="Ej. Centro Comercial Nivel Feria, Pie de calle"
+                        value={form.ubicacionLocal}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, ubicacionLocal: e.target.value }))
+                        }
+                        onBlur={() => markTouched('ubicacionLocal')}
+                        aria-invalid={st.showError}
+                        required
+                      />
+                      {st.showError && (
+                        <span className="form-error-msg" role="alert">
+                          {st.message}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

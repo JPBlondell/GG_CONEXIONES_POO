@@ -25,6 +25,11 @@ import {
   formatDateTime,
   labelTipoPropiedad,
 } from '../utils/format';
+import {
+  fieldValidationState,
+  validarFechaVencimiento,
+  validarRequerido,
+} from '../utils/validators';
 
 const MANDATORY_KEYS = new Set(CATEGORIAS_OBLIGATORIAS.map((c) => c.clave));
 
@@ -46,11 +51,13 @@ export function ExpedientesPage() {
 
   // Formulario documento opcional
   const [optNombre, setOptNombre] = useState('');
+  const [optNombreTouched, setOptNombreTouched] = useState(false);
   const [optFile, setOptFile] = useState(null);
   const [uploadingOpt, setUploadingOpt] = useState(false);
 
   // Fechas de vencimiento para actas juridicas: key = `${idEntidad}:${clave}`
   const [actaVencimientos, setActaVencimientos] = useState({});
+  const [actaVencTouched, setActaVencTouched] = useState({});
 
   // Visor PDF embebido
   const [pdfModal, setPdfModal] = useState({
@@ -122,10 +129,15 @@ export function ExpedientesPage() {
   const handleSelectProperty = (nextId) => {
     setSelectedPropId(nextId);
     setActaVencimientos({});
+    setActaVencTouched({});
+    setOptNombreTouched(false);
     if (nextId) {
       navigate(`/expedientes/${nextId}`, { replace: true });
     }
   };
+
+  const optNombreError = validarRequerido(optNombre, 'nombre del documento', 150);
+  const optNombreState = fieldValidationState(optNombre, optNombreError, optNombreTouched);
 
   const handleValidar = async () => {
     if (!selectedPropId) return;
@@ -165,8 +177,9 @@ export function ExpedientesPage() {
   const handleAddOptional = async (e) => {
     e.preventDefault();
     if (!selectedPropId) return;
-    if (!optNombre.trim()) {
-      toast.warning('Indique el nombre del documento opcional.');
+    setOptNombreTouched(true);
+    if (optNombreError) {
+      toast.warning(optNombreError);
       return;
     }
     if (!optFile) {
@@ -178,6 +191,7 @@ export function ExpedientesPage() {
       await expedientesApi.agregarDocumentoOpcional(selectedPropId, optNombre.trim(), optFile);
       toast.success(`Documento opcional "${optNombre.trim()}" agregado.`);
       setOptNombre('');
+      setOptNombreTouched(false);
       setOptFile(null);
       await cargarExpediente(selectedPropId);
     } catch (err) {
@@ -525,7 +539,7 @@ export function ExpedientesPage() {
             </div>
 
             <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <form onSubmit={handleAddOptional} className="optional-upload-form">
+              <form onSubmit={handleAddOptional} noValidate className="optional-upload-form">
                 <div className="form-field">
                   <label className="form-label" htmlFor="opt-doc-name">
                     Nombre del documento opcional <span className="req">*</span>
@@ -533,12 +547,19 @@ export function ExpedientesPage() {
                   <input
                     id="opt-doc-name"
                     type="text"
-                    className="input"
+                    className={optNombreState.inputClass}
                     placeholder="Ej. Solvencia de Condominio, Plano Arquitectónico"
                     value={optNombre}
                     onChange={(e) => setOptNombre(e.target.value)}
+                    onBlur={() => setOptNombreTouched(true)}
+                    aria-invalid={optNombreState.showError}
                     required
                   />
+                  {optNombreState.showError && (
+                    <span className="form-error-msg" role="alert">
+                      {optNombreState.message}
+                    </span>
+                  )}
                 </div>
 
                 <div className="form-field">
@@ -557,7 +578,7 @@ export function ExpedientesPage() {
                   type="submit"
                   className="btn btn-primary"
                   style={{ height: 42 }}
-                  disabled={uploadingOpt || !optNombre.trim() || !optFile}
+                  disabled={uploadingOpt}
                 >
                   <IconPlus />
                   {uploadingOpt ? 'Agregando...' : 'Agregar'}
@@ -704,20 +725,40 @@ export function ExpedientesPage() {
                           </div>
                         )}
 
-                        <div className="form-field">
-                          <label className="form-label" htmlFor={`exp-venc-${key}`}>
-                            Fecha de vencimiento (opcional)
-                          </label>
-                          <input
-                            id={`exp-venc-${key}`}
-                            type="date"
-                            className="input"
-                            value={actaVencimientos[key] ?? ''}
-                            onChange={(e) =>
-                              setActaVencimientos((prev) => ({ ...prev, [key]: e.target.value }))
-                            }
-                          />
-                        </div>
+                        {(() => {
+                          const vencVal = actaVencimientos[key] ?? '';
+                          const vencErr = validarFechaVencimiento(vencVal);
+                          const vencSt = fieldValidationState(
+                            vencVal,
+                            vencErr,
+                            Boolean(actaVencTouched[key])
+                          );
+                          return (
+                            <div className="form-field">
+                              <label className="form-label" htmlFor={`exp-venc-${key}`}>
+                                Fecha de vencimiento (opcional)
+                              </label>
+                              <input
+                                id={`exp-venc-${key}`}
+                                type="date"
+                                className={vencSt.inputClass}
+                                value={vencVal}
+                                onChange={(e) =>
+                                  setActaVencimientos((prev) => ({ ...prev, [key]: e.target.value }))
+                                }
+                                onBlur={() =>
+                                  setActaVencTouched((prev) => ({ ...prev, [key]: true }))
+                                }
+                                aria-invalid={vencSt.showError}
+                              />
+                              {vencSt.showError && (
+                                <span className="form-error-msg" role="alert">
+                                  {vencSt.message}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         <PdfDropZone
                           label={cargado ? 'Reemplazar acta PDF' : 'Cargar acta PDF'}

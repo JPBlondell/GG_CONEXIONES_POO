@@ -13,6 +13,7 @@ import {
 } from '../components/Icons';
 import { useToast } from '../context/ToastContext';
 import { labelTipoPropiedad } from '../utils/format';
+import { fieldValidationState, validarPorcentaje } from '../utils/validators';
 
 const SEGMENT_COLORS = ['#0B2265', '#F59600', '#157F3D', '#2D5BD1', '#C27400', '#5E3A9B'];
 
@@ -31,6 +32,7 @@ export function AsociacionesPage() {
   const [searchingCatalog, setSearchingCatalog] = useState(false);
   const [selectedOwner, setSelectedOwner] = useState(null);
   const [porcentaje, setPorcentaje] = useState('');
+  const [pctTouched, setPctTouched] = useState(false);
   const [associating, setAssociating] = useState(false);
 
   const [disassocTarget, setDisassocTarget] = useState(null);
@@ -101,6 +103,9 @@ export function AsociacionesPage() {
   const copropietarios = asociacionData?.propietarios ?? [];
   const associatedIds = new Set(copropietarios.map((p) => p.idPersona));
 
+  const pctError = validarPorcentaje(porcentaje, disponible);
+  const pctState = fieldValidationState(porcentaje, pctError, pctTouched, 'input tabular');
+
   const handleAsociar = async (e) => {
     e.preventDefault();
     if (!selectedPropId || !selectedOwner) {
@@ -108,11 +113,13 @@ export function AsociacionesPage() {
       return;
     }
 
-    const pct = Number(String(porcentaje).replace(',', '.'));
-    if (Number.isNaN(pct) || pct <= 0 || pct > 100) {
-      toast.error('Ingrese un porcentaje válido entre 0.01 y 100.00.');
+    setPctTouched(true);
+    if (pctError) {
+      toast.error(pctError);
       return;
     }
+
+    const pct = Number(String(porcentaje).trim().replace(',', '.'));
 
     setAssociating(true);
     try {
@@ -124,6 +131,7 @@ export function AsociacionesPage() {
       toast.success(res?.mensaje || 'Propietario asociado correctamente.');
       setSelectedOwner(null);
       setPorcentaje('');
+      setPctTouched(false);
       await cargarAsociaciones(selectedPropId);
       cargarPropiedades();
     } catch (err) {
@@ -226,6 +234,7 @@ export function AsociacionesPage() {
                       setSelectedPropId(e.target.value);
                       setSelectedOwner(null);
                       setPorcentaje('');
+                      setPctTouched(false);
                     }}
                   >
                     {propiedades.map((p) => (
@@ -346,6 +355,7 @@ export function AsociacionesPage() {
             <div className="card-body">
               <form
                 onSubmit={handleAsociar}
+                noValidate
                 style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
               >
                 <div className="form-field">
@@ -439,7 +449,10 @@ export function AsociacionesPage() {
                         type="button"
                         className="btn btn-ghost btn-sm"
                         style={{ padding: '2px 8px', fontSize: 11.5 }}
-                        onClick={() => setPorcentaje(disponible.toFixed(2))}
+                        onClick={() => {
+                          setPorcentaje(disponible.toFixed(2));
+                          setPctTouched(true);
+                        }}
                       >
                         Usar disponible ({disponible.toFixed(2)}%)
                       </button>
@@ -447,17 +460,22 @@ export function AsociacionesPage() {
                   </div>
                   <input
                     id="assoc-pct"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max="100"
-                    className="input tabular"
+                    type="text"
+                    inputMode="decimal"
+                    className={pctState.inputClass}
                     placeholder="Ej. 50.00"
                     value={porcentaje}
                     onChange={(e) => setPorcentaje(e.target.value)}
+                    onBlur={() => setPctTouched(true)}
+                    aria-invalid={pctState.showError}
                     disabled={disponible <= 0}
                     required
                   />
+                  {pctState.showError && (
+                    <span className="form-error-msg" role="alert">
+                      {pctState.message}
+                    </span>
+                  )}
                 </div>
 
                 <button

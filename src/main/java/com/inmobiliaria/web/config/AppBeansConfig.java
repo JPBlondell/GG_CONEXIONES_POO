@@ -20,12 +20,15 @@ import com.inmobiliaria.service.PropietarioService;
 import com.inmobiliaria.service.SesionAsesor;
 import com.inmobiliaria.storage.AlmacenamientoDocumentos;
 import com.inmobiliaria.storage.AlmacenamientoLocal;
+import com.inmobiliaria.storage.AlmacenamientoSupabase;
 import com.inmobiliaria.web.security.JwtService;
 import com.inmobiliaria.web.security.SesionWebAsesor;
 import com.inmobiliaria.web.service.AuthWebService;
 import com.inmobiliaria.web.service.NotificadorSmtp;
 import java.nio.file.Paths;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -39,6 +42,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 @Configuration
 public class AppBeansConfig {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AppBeansConfig.class);
+
     @Bean
     public ConexionJdbc conexionJdbc(DataSource dataSource) {
         return new ConexionJdbc(dataSource);
@@ -46,8 +51,18 @@ public class AppBeansConfig {
 
     @Bean
     public AlmacenamientoDocumentos almacenamientoDocumentos(
+            @Value("${inmobiliaria.storage.type:local}") String storageType,
             @Value("${inmobiliaria.storage.root:./storage/documentos_pdf}") String storageRoot,
-            @Value("${inmobiliaria.storage.max-bytes:26214400}") long maxBytes) {
+            @Value("${inmobiliaria.storage.max-bytes:26214400}") long maxBytes,
+            @Value("${inmobiliaria.storage.supabase.url:}") String supabaseUrl,
+            @Value("${inmobiliaria.storage.supabase.service-key:}") String supabaseServiceKey,
+            @Value("${inmobiliaria.storage.supabase.bucket:documentos-pdf}") String supabaseBucket) {
+        String tipo = storageType == null ? "local" : storageType.trim().toLowerCase();
+        if ("supabase".equals(tipo)) {
+            LOG.info("Almacenamiento de PDFs activo: SUPABASE STORAGE (bucket: {})", supabaseBucket);
+            return new AlmacenamientoSupabase(supabaseUrl, supabaseServiceKey, supabaseBucket, maxBytes);
+        }
+        LOG.info("Almacenamiento de PDFs activo: LOCAL ({})", storageRoot);
         return new AlmacenamientoLocal(Paths.get(storageRoot), maxBytes);
     }
 
