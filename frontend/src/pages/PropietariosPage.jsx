@@ -32,6 +32,7 @@ import {
   fieldValidationState,
   validarDocIdentidad,
   validarFechaVencimiento,
+  validarNombrePersona,
   validarRequerido,
   validarRif,
   validarTelefono,
@@ -220,9 +221,9 @@ export function PropietariosPage() {
 
   const ownerErrors = {
     nombres:
-      form.tipoPersona === 'NATURAL' ? validarRequerido(form.nombres, 'nombres', 100) : '',
+      form.tipoPersona === 'NATURAL' ? validarNombrePersona(form.nombres, 'nombres', 100) : '',
     apellidos:
-      form.tipoPersona === 'NATURAL' ? validarRequerido(form.apellidos, 'apellidos', 100) : '',
+      form.tipoPersona === 'NATURAL' ? validarNombrePersona(form.apellidos, 'apellidos', 100) : '',
     rif: form.tipoPersona === 'NATURAL' ? validarRif(form.rif) : '',
     nombreEmpresa:
       form.tipoPersona === 'JURIDICA'
@@ -230,7 +231,7 @@ export function PropietariosPage() {
         : '',
     nombreRepresentanteLegal:
       form.tipoPersona === 'JURIDICA'
-        ? validarRequerido(form.nombreRepresentanteLegal, 'representante legal', 150)
+        ? validarNombrePersona(form.nombreRepresentanteLegal, 'representante legal', 150)
         : '',
     docIdentidad: validarDocIdentidad(form.docIdentidad, form.tipoPersona),
     nroTelefono: validarTelefono(form.nroTelefono),

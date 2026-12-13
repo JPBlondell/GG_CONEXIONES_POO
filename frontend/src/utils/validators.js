@@ -7,6 +7,7 @@
 const RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RE_TELEFONO_CHARS = /^[0-9+()\-\s]+$/;
 const RE_CEDULA_RIF = /^[VEJ]-\d+$/;
+const RE_SOLO_LETRAS_NOMBRE = /^[\p{L}\s.'\-]+$/u;
 const RE_DECIMAL = /^\d+([.,]\d{1,2})?$/;
 const RE_ENTERO = /^\d+$/;
 const RE_FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,6 +19,21 @@ export function validarRequerido(valor, etiqueta, max = 150) {
   }
   if (v.length > max) {
     return `No puede superar ${max} caracteres (${v.length}/${max}).`;
+  }
+  return '';
+}
+
+export function validarNombrePersona(valor, etiqueta, max = 100) {
+  const errBase = validarRequerido(valor, etiqueta, max);
+  if (errBase) {
+    return errBase;
+  }
+  const v = String(valor ?? '').trim();
+  if (/\d/.test(v)) {
+    return `El campo ${etiqueta} no puede contener números.`;
+  }
+  if (!RE_SOLO_LETRAS_NOMBRE.test(v)) {
+    return `El campo ${etiqueta} solo debe contener letras y espacios.`;
   }
   return '';
 }

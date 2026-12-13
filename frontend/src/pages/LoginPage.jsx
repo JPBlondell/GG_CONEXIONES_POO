@@ -7,6 +7,7 @@ import {
   fieldValidationState,
   validarContrasena,
   validarCorreo,
+  validarNombrePersona,
   validarRequerido,
   validarTelefono,
 } from '../utils/validators';
@@ -99,8 +100,8 @@ export function LoginPage() {
   };
 
   const regErrors = {
-    nombres: validarRequerido(regForm.nombres, 'nombres', 100),
-    apellidos: validarRequerido(regForm.apellidos, 'apellidos', 100),
+    nombres: validarNombrePersona(regForm.nombres, 'nombres', 100),
+    apellidos: validarNombrePersona(regForm.apellidos, 'apellidos', 100),
     correo: validarCorreo(regForm.correo),
     telefono: validarTelefono(regForm.telefono),
     contrasena: validarContrasena(regForm.contrasena),
