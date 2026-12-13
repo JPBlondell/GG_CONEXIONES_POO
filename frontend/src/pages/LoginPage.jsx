@@ -323,7 +323,7 @@ export function LoginPage() {
                   id="login-correo"
                   type="email"
                   className={loginCorreoState.inputClass}
-                  placeholder="asesor@ggconexiones.com"
+                  placeholder="asesor@gmail.com"
                   value={loginForm.correo}
                   onChange={(e) => setLoginForm((f) => ({ ...f, correo: e.target.value }))}
                   onBlur={() => setLoginTouched((t) => ({ ...t, correo: true }))}
@@ -431,7 +431,7 @@ export function LoginPage() {
                   id="reg-correo"
                   type="email"
                   className={regCorreoState.inputClass}
-                  placeholder="asesor@ggconexiones.com"
+                  placeholder="asesor@gmail.com"
                   value={regForm.correo}
                   onChange={(e) => setRegForm((f) => ({ ...f, correo: e.target.value }))}
                   onBlur={() => setRegTouched((t) => ({ ...t, correo: true }))}
@@ -518,7 +518,7 @@ export function LoginPage() {
                   id="rec-correo"
                   type="email"
                   className={recCorreoState.inputClass}
-                  placeholder="asesor@ggconexiones.com"
+                  placeholder="asesor@gmail.com"
                   value={recCorreo}
                   onChange={(e) => setRecCorreo(e.target.value)}
                   onBlur={() => setRecTouched((t) => ({ ...t, correo: true }))}

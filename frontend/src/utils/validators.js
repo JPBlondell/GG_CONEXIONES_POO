@@ -39,7 +39,7 @@ export function validarCorreo(valor) {
     return 'El correo no puede superar 150 caracteres.';
   }
   if (!RE_CORREO.test(v)) {
-    return 'Formato de correo inválido (ej. asesor@ggconexiones.com).';
+    return 'Formato de correo inválido (ej. asesor@gmail.com).';
   }
   return '';
 }
