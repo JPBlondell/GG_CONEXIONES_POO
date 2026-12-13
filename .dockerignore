@@ -1,0 +1,23 @@
+# Control de versiones y entorno local
+.git/
+.gitignore
+.env
+.env.*
+*.log
+
+# Frontend (se despliega por separado en Vercel / su propio Dockerfile)
+frontend/
+
+# Artefactos locales de compilacion y archivos temporales
+target/
+dependency-reduced-pom.xml
+storage/
+entrada/
+config/
+
+# Documentacion y archivos de IDE
+README.md
+docker-compose.yml
+.idea/
+.vscode/
+*.iml
