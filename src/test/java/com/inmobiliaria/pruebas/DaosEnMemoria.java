@@ -361,6 +361,11 @@ public final class DaosEnMemoria {
         }
 
         @Override
+        public void actualizar(Propiedad p) {
+            propiedades.put(p.getIdPropiedad(), copiaBase(p));
+        }
+
+        @Override
         public void actualizarEstado(String id, String estado) {
             propiedades.get(id).setEstado(estado);
         }

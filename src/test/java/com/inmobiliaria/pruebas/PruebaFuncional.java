@@ -18,6 +18,7 @@ import com.inmobiliaria.excepcion.PersistenciaException;
 import com.inmobiliaria.service.AsociacionService;
 import com.inmobiliaria.service.AuthService;
 import com.inmobiliaria.service.CambiosPersona;
+import com.inmobiliaria.service.CambiosPropiedad;
 import com.inmobiliaria.service.ContextoAsesor;
 import com.inmobiliaria.service.ExpedienteEvaluador;
 import com.inmobiliaria.service.ExpedienteService;
@@ -152,6 +153,38 @@ public final class PruebaFuncional {
         check("cambiar estado de la propiedad", casa.getEstado().equals("DISPONIBLE")
                 && mem.propiedades.get(casa.getIdPropiedad()).getEstado().equals("DISPONIBLE"));
         lanza("estado invalido rechazado", NegocioException.class, () -> propiedades.cambiarEstado(casa.getIdPropiedad(), "inexistente"));
+
+        // Edicion de propiedades (datos generales, especificos, validacion y cambio de tipo)
+        propiedades.actualizar(casa.getIdPropiedad(), new CambiosPropiedad(
+                null, "alquiler", "265,75", 135000.0, "Av. Libertador #12", "Casa remodelada", "RESERVADA",
+                false, "Townhouse", null, null, null, null, null, null, null, null, null, null));
+        Casa casaEnBase = (Casa) mem.propiedades.get(casa.getIdPropiedad());
+        check("actualizar datos generales y especificos de propiedad (memoria y base)",
+                casa.getTipoOperacion().equals("ALQUILER") && casa.getMts2().equals("265.75")
+                        && casa.getPrecio() == 135000.0 && casa.getDireccion().equals("Av. Libertador #12")
+                        && casa.getDescripcion().equals("Casa remodelada") && casa.getEstado().equals("RESERVADA")
+                        && casa.getTipoDeCasa().equals("Townhouse") && !casa.isUrbanizacionCerrada()
+                        && casaEnBase.getDireccion().equals("Av. Libertador #12")
+                        && casaEnBase.getTipoDeCasa().equals("Townhouse") && !casaEnBase.isUrbanizacionCerrada());
+        lanza("actualizacion invalida de propiedad rechazada", NegocioException.class,
+                () -> propiedades.actualizar(casa.getIdPropiedad(), new CambiosPropiedad(
+                        null, null, "no-num", null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null, null, null)));
+        check("la actualizacion invalida no altero la propiedad", casa.getMts2().equals("265.75"));
+
+        Propiedad locConvertido = propiedades.actualizar(loc.getIdPropiedad(), new CambiosPropiedad(
+                "OFICINA", "VENTA", "45", 55000.0, "Torre Centro Piso 3", "Oficina remodelada", "DISPONIBLE",
+                null, null, null, null, null, 2, null, "Torre Empresarial", true, null, null, null));
+        check("cambiar tipo de propiedad en edicion actualiza memoria y base",
+                locConvertido instanceof Oficina ofiNueva
+                        && ofiNueva.getTipoEdificacion().equals("Torre Empresarial")
+                        && ofiNueva.getPuestosEstacionamiento() == 2 && ofiNueva.isControlDeAcesso()
+                        && mem.propiedades.get(loc.getIdPropiedad()) instanceof Oficina
+                        && propiedades.listarMisPropiedades().size() == 5);
+        // Devolver casa a VENTA/DISPONIBLE para continuar el flujo
+        propiedades.actualizar(casa.getIdPropiedad(), new CambiosPropiedad(
+                null, "VENTA", null, null, null, null, "DISPONIBLE",
+                null, null, null, null, null, null, null, null, null, null, null, null));
 
         // ---------------------------------------------------------------- 3. propietarios
         System.out.println("\n-- Propietarios");
@@ -322,6 +355,13 @@ public final class PruebaFuncional {
                         && f.doc.getCategoria().equals("FICHA_CATASTRAL") && f.vigente).count() == 1);
         expedientes.cambiarEstadoDocumento(idCasa, "FICHA_CATASTRAL", "procesado", "");
         check("procesar el reemplazo vuelve a dejarlo COMPLETO", expedientes.consultarEstatusExpediente(idCasa).equals("COMPLETO"));
+        propiedades.actualizar(idCasa, new CambiosPropiedad(
+                null, null, null, 142500.0, "Av. Libertador #12-A", null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null));
+        check("editar propiedad con expediente COMPLETO conserva estadoExpediente y documentos",
+                expedientes.consultarEstatusExpediente(idCasa).equals("COMPLETO")
+                        && propiedades.obtener(idCasa).verificarDocumentosCompletos()
+                        && propiedades.obtener(idCasa).getPrecio() == 142500.0);
         DocumentoPdf vencido = new DocumentoPdf();
         vencido.setRutaArchivo("x/y.pdf");
         vencido.setEstado("PROCESADO");
@@ -335,6 +375,8 @@ public final class PruebaFuncional {
         auth.logout();
         auth.registrarAsesor("Luis", "Diaz", "luis@mail.com", "OtraClave123", "0416-0001111");
         auth.login("luis@mail.com", "OtraClave123");
+        lanza("otro asesor no puede editar la propiedad ajena", NegocioException.class,
+                () -> propiedades.actualizar(idCasa, CambiosPropiedad.vacio()));
         lanza("otro asesor no puede eliminar la propiedad ajena", NegocioException.class, () -> propiedades.eliminar(idCasa));
         lanza("otro asesor no puede cargar documentos en propiedad ajena", NegocioException.class,
                 () -> expedientes.cargarDocumentoPropiedad(idCasa, "DOC_PROPIEDAD", pdfValido));

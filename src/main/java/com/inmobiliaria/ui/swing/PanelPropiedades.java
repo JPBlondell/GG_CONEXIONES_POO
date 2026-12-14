@@ -10,6 +10,7 @@ import com.inmobiliaria.dominio.PropiedadFactory;
 import com.inmobiliaria.dominio.Terreno;
 import com.inmobiliaria.excepcion.NegocioException;
 import com.inmobiliaria.service.AsociacionService;
+import com.inmobiliaria.service.CambiosPropiedad;
 import com.inmobiliaria.service.PropiedadService;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -41,7 +42,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
 
-/** Gestion completa de propiedades: listado, filtro, registro polimorfico, detalle, estado y eliminacion. */
+/** Gestion completa de propiedades: listado, filtro, registro polimorfico, edicion, detalle, estado y eliminacion. */
 public class PanelPropiedades extends JPanel {
 
     private static final String[] TIPOS_UI = {"Casa", "Apartamento", "Oficina", "Terreno", "Local comercial"};
@@ -74,12 +75,14 @@ public class PanelPropiedades extends JPanel {
         JPanel header = new JPanel(new BorderLayout(10, 0));
         header.setBackground(TemaUI.FONDO_APP);
         JPanel titulos = TemaUI.encabezadoSeccion("Mis Propiedades",
-                "Registre inmuebles, actualice su estatus comercial o gestione su expediente.");
+                "Registre inmuebles, corrija sus datos, actualice su estatus comercial o gestione su expediente.");
 
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         botones.setBackground(TemaUI.FONDO_APP);
         JButton btnNuevo = TemaUI.botonAcento("+ Registrar propiedad");
         btnNuevo.addActionListener(e -> dialogoRegistrar());
+        JButton btnEditar = TemaUI.botonSecundario("Editar datos");
+        btnEditar.addActionListener(e -> dialogoEditar());
         JButton btnEstado = TemaUI.botonSecundario("Cambiar estado");
         btnEstado.addActionListener(e -> dialogoCambiarEstado());
         JButton btnExp = TemaUI.botonSecundario("Abrir expediente");
@@ -92,6 +95,7 @@ public class PanelPropiedades extends JPanel {
         JButton btnEliminar = TemaUI.botonPeligro("Eliminar");
         btnEliminar.addActionListener(e -> eliminarSeleccionada());
 
+        botones.add(btnEditar);
         botones.add(btnEstado);
         botones.add(btnExp);
         botones.add(btnEliminar);
@@ -276,8 +280,34 @@ public class PanelPropiedades extends JPanel {
     }
 
     private void dialogoRegistrar() {
+        dialogoFormulario(null);
+    }
+
+    private void dialogoEditar() {
+        Propiedad existente = propiedadSeleccionada();
+        if (existente == null) {
+            return;
+        }
+        dialogoFormulario(existente);
+    }
+
+    private static String tipoUiDe(String tipoPropiedad) {
+        return switch (tipoPropiedad) {
+            case "CASA" -> "Casa";
+            case "APARTAMENTO" -> "Apartamento";
+            case "OFICINA" -> "Oficina";
+            case "TERRENO" -> "Terreno";
+            case "LOCAL_COMERCIAL" -> "Local comercial";
+            default -> "Casa";
+        };
+    }
+
+    private void dialogoFormulario(Propiedad existente) {
+        boolean esEdicion = existente != null;
         Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
-        JDialog dlg = new JDialog(owner, "Registrar Nueva Propiedad", true);
+        JDialog dlg = new JDialog(owner,
+                esEdicion ? "Editar Propiedad #" + existente.getIdPropiedad() : "Registrar Nueva Propiedad",
+                true);
         dlg.setLayout(new BorderLayout(0, 12));
         dlg.getContentPane().setBackground(Color.WHITE);
 
@@ -301,7 +331,7 @@ public class PanelPropiedades extends JPanel {
         int r = 0;
         addCampo(form, gbc, r++, "Tipo de inmueble *", cmbTipo);
         addCampo(form, gbc, r++, "Tipo de operacion *", cmbOperacion);
-        addCampo(form, gbc, r++, "Estado inicial *", cmbEstado);
+        addCampo(form, gbc, r++, esEdicion ? "Estado *" : "Estado inicial *", cmbEstado);
         addCampo(form, gbc, r++, "Superficie (m2) *", txtMts2);
         addCampo(form, gbc, r++, "Precio *", txtPrecio);
         addCampo(form, gbc, r++, "Direccion *", txtDireccion);
@@ -377,6 +407,38 @@ public class PanelPropiedades extends JPanel {
             dlg.pack();
         });
 
+        if (esEdicion) {
+            String tipoUi = tipoUiDe(existente.getTipoPropiedad());
+            cmbTipo.setSelectedItem(tipoUi);
+            cardTipo.show(panelEspecifico, tipoUi);
+            cmbOperacion.setSelectedItem(existente.getTipoOperacion());
+            cmbEstado.setSelectedItem(existente.getEstado());
+            txtMts2.setText(existente.getMts2());
+            txtPrecio.setText(java.math.BigDecimal.valueOf(existente.getPrecio()).stripTrailingZeros().toPlainString());
+            txtDireccion.setText(existente.getDireccion());
+            txtDescripcion.setText(existente.getDescripcion());
+
+            if (existente instanceof Casa c) {
+                txtTipoCasa.setText(c.getTipoDeCasa());
+                chkUrbCerrada.setSelected(c.isUrbanizacionCerrada());
+            } else if (existente instanceof Apartamento a) {
+                txtTipoApto.setText(a.getTipoApto());
+                txtPiso.setText(a.getPiso());
+                txtNroApto.setText(a.getNroApto());
+                spEstApto.setValue(a.getPuestosEstacionamiento());
+                chkMaletero.setSelected(a.isTieneMaletero());
+            } else if (existente instanceof Oficina o) {
+                txtTipoEdif.setText(o.getTipoEdificacion());
+                spEstOfi.setValue(o.getPuestosEstacionamiento());
+                chkControlAcceso.setSelected(o.isControlDeAcesso());
+            } else if (existente instanceof Terreno t) {
+                txtVarUrbana.setText(t.getVarUrbanaTerreno());
+                txtTopografia.setText(t.getTopografia());
+            } else if (existente instanceof LocalComercial l) {
+                txtUbicacionLocal.setText(l.getUbicacionLocal());
+            }
+        }
+
         gbc.gridx = 0;
         gbc.gridy = r;
         gbc.gridwidth = 2;
@@ -387,48 +449,83 @@ public class PanelPropiedades extends JPanel {
         pie.setBackground(TemaUI.SECUNDARIO_BG);
         JButton btnCancelar = TemaUI.botonSecundario("Cancelar");
         btnCancelar.addActionListener(e -> dlg.dispose());
-        JButton btnGuardar = TemaUI.botonPrimario("Guardar propiedad");
+        JButton btnGuardar = TemaUI.botonPrimario(esEdicion ? "Guardar cambios" : "Guardar propiedad");
         btnGuardar.addActionListener(e -> {
             DialogosUI.ejecutar(dlg, () -> {
                 String tipoSel = (String) cmbTipo.getSelectedItem();
-                Propiedad p = PropiedadFactory.crear(tipoSel);
-                p.setTipoOperacion((String) cmbOperacion.getSelectedItem());
-                p.setEstado((String) cmbEstado.getSelectedItem());
-                p.setMts2(txtMts2.getText());
+                double precioVal;
                 try {
-                    p.setPrecio(Double.parseDouble(txtPrecio.getText().trim().replace(',', '.')));
+                    precioVal = Double.parseDouble(txtPrecio.getText().trim().replace(',', '.'));
                 } catch (NumberFormatException ex) {
                     throw new NegocioException("El precio debe ser un numero valido.");
                 }
-                p.setDireccion(txtDireccion.getText());
-                p.setDescripcion(txtDescripcion.getText());
 
-                if (p instanceof Casa c) {
-                    c.setTipoDeCasa(txtTipoCasa.getText());
-                    c.setUrbanizacionCerrada(chkUrbCerrada.isSelected());
-                } else if (p instanceof Apartamento a) {
-                    a.setTipoApto(txtTipoApto.getText());
-                    a.setPiso(txtPiso.getText());
-                    a.setNroApto(txtNroApto.getText());
-                    a.setPuestosEstacionamiento((Integer) spEstApto.getValue());
-                    a.setTieneMaletero(chkMaletero.isSelected());
-                } else if (p instanceof Oficina o) {
-                    o.setTipoEdificacion(txtTipoEdif.getText());
-                    o.setPuestosEstacionamiento((Integer) spEstOfi.getValue());
-                    o.setControlDeAcesso(chkControlAcceso.isSelected());
-                } else if (p instanceof Terreno t) {
-                    t.setVarUrbanaTerreno(txtVarUrbana.getText());
-                    t.setTopografia(txtTopografia.getText());
-                } else if (p instanceof LocalComercial l) {
-                    l.setUbicacionLocal(txtUbicacionLocal.getText());
-                }
+                if (esEdicion) {
+                    Propiedad plantilla = PropiedadFactory.crear(tipoSel);
+                    String tipoCanonico = plantilla.getTipoPropiedad();
+                    CambiosPropiedad cambios = new CambiosPropiedad(
+                            tipoCanonico,
+                            (String) cmbOperacion.getSelectedItem(),
+                            txtMts2.getText(),
+                            precioVal,
+                            txtDireccion.getText(),
+                            txtDescripcion.getText(),
+                            (String) cmbEstado.getSelectedItem(),
+                            "CASA".equals(tipoCanonico) ? chkUrbCerrada.isSelected() : null,
+                            "CASA".equals(tipoCanonico) ? txtTipoCasa.getText() : null,
+                            "APARTAMENTO".equals(tipoCanonico) ? txtTipoApto.getText() : null,
+                            "APARTAMENTO".equals(tipoCanonico) ? txtPiso.getText() : null,
+                            "APARTAMENTO".equals(tipoCanonico) ? txtNroApto.getText() : null,
+                            "APARTAMENTO".equals(tipoCanonico)
+                                    ? (Integer) spEstApto.getValue()
+                                    : ("OFICINA".equals(tipoCanonico) ? (Integer) spEstOfi.getValue() : null),
+                            "APARTAMENTO".equals(tipoCanonico) ? chkMaletero.isSelected() : null,
+                            "OFICINA".equals(tipoCanonico) ? txtTipoEdif.getText() : null,
+                            "OFICINA".equals(tipoCanonico) ? chkControlAcceso.isSelected() : null,
+                            "TERRENO".equals(tipoCanonico) ? txtVarUrbana.getText() : null,
+                            "TERRENO".equals(tipoCanonico) ? txtTopografia.getText() : null,
+                            "LOCAL_COMERCIAL".equals(tipoCanonico) ? txtUbicacionLocal.getText() : null);
+                    propiedades.actualizar(existente.getIdPropiedad(), cambios);
+                    dlg.dispose();
+                    refrescar();
+                    DialogosUI.info(this, "Actualizada",
+                            "Propiedad #" + existente.getIdPropiedad() + " actualizada correctamente.");
+                } else {
+                    Propiedad p = PropiedadFactory.crear(tipoSel);
+                    p.setTipoOperacion((String) cmbOperacion.getSelectedItem());
+                    p.setEstado((String) cmbEstado.getSelectedItem());
+                    p.setMts2(txtMts2.getText());
+                    p.setPrecio(precioVal);
+                    p.setDireccion(txtDireccion.getText());
+                    p.setDescripcion(txtDescripcion.getText());
 
-                propiedades.registrar(p);
-                dlg.dispose();
-                refrescar();
-                if (DialogosUI.confirmar(this, "Propiedad registrada (#" + p.getIdPropiedad() + ")",
-                        "Propiedad creada con expediente PENDIENTE. ¿Desea abrir ahora su expediente para cargar los PDFs?")) {
-                    abrirExpediente.accept(p.getIdPropiedad());
+                    if (p instanceof Casa c) {
+                        c.setTipoDeCasa(txtTipoCasa.getText());
+                        c.setUrbanizacionCerrada(chkUrbCerrada.isSelected());
+                    } else if (p instanceof Apartamento a) {
+                        a.setTipoApto(txtTipoApto.getText());
+                        a.setPiso(txtPiso.getText());
+                        a.setNroApto(txtNroApto.getText());
+                        a.setPuestosEstacionamiento((Integer) spEstApto.getValue());
+                        a.setTieneMaletero(chkMaletero.isSelected());
+                    } else if (p instanceof Oficina o) {
+                        o.setTipoEdificacion(txtTipoEdif.getText());
+                        o.setPuestosEstacionamiento((Integer) spEstOfi.getValue());
+                        o.setControlDeAcesso(chkControlAcceso.isSelected());
+                    } else if (p instanceof Terreno t) {
+                        t.setVarUrbanaTerreno(txtVarUrbana.getText());
+                        t.setTopografia(txtTopografia.getText());
+                    } else if (p instanceof LocalComercial l) {
+                        l.setUbicacionLocal(txtUbicacionLocal.getText());
+                    }
+
+                    propiedades.registrar(p);
+                    dlg.dispose();
+                    refrescar();
+                    if (DialogosUI.confirmar(this, "Propiedad registrada (#" + p.getIdPropiedad() + ")",
+                            "Propiedad creada con expediente PENDIENTE. ¿Desea abrir ahora su expediente para cargar los PDFs?")) {
+                        abrirExpediente.accept(p.getIdPropiedad());
+                    }
                 }
             });
         });

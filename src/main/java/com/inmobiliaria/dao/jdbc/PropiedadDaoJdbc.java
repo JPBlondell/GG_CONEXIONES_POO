@@ -49,30 +49,96 @@ public class PropiedadDaoJdbc implements PropiedadDao {
                     p.getTipoPropiedad(), p.getTipoOperacion(), new BigDecimal(p.getMts2()),
                     BigDecimal.valueOf(p.getPrecio()), p.getDireccion(), JdbcUtil.nullSiVacio(p.getDescripcion()),
                     p.getEstado(), p.getEstadoExpediente(), JdbcUtil.id(idAsesor));
-            if (p instanceof Casa x) {
-                JdbcUtil.ejecutar(c, "INSERT INTO casa (id_propiedad, urbanizacion_cerrada, tipo_de_casa) "
-                        + "VALUES (?, ?, ?)", id, x.isUrbanizacionCerrada(), x.getTipoDeCasa());
-            } else if (p instanceof Apartamento x) {
-                JdbcUtil.ejecutar(c, "INSERT INTO apartamento (id_propiedad, tipo_apto, piso, nro_apto, "
-                        + "puestos_estacionamiento, tiene_maletero) VALUES (?, ?, ?, ?, ?, ?)",
-                        id, x.getTipoApto(), x.getPiso(), x.getNroApto(), x.getPuestosEstacionamiento(),
-                        x.isTieneMaletero());
-            } else if (p instanceof Oficina x) {
-                JdbcUtil.ejecutar(c, "INSERT INTO oficina (id_propiedad, tipo_edificacion, "
-                        + "puestos_estacionamiento, control_de_acceso) VALUES (?, ?, ?, ?)",
-                        id, x.getTipoEdificacion(), x.getPuestosEstacionamiento(), x.isControlDeAcesso());
-            } else if (p instanceof Terreno x) {
-                JdbcUtil.ejecutar(c, "INSERT INTO terreno (id_propiedad, var_urbana_terreno, topografia) "
-                        + "VALUES (?, ?, ?)", id, x.getVarUrbanaTerreno(), x.getTopografia());
-            } else if (p instanceof LocalComercial x) {
-                JdbcUtil.ejecutar(c, "INSERT INTO local_comercial (id_propiedad, ubicacion_local) VALUES (?, ?)",
-                        id, x.getUbicacionLocal());
-            } else {
-                throw new IllegalArgumentException("Tipo de propiedad no soportado: " + p.getClass());
-            }
+            insertarSubtipo(c, id, p);
             p.setIdPropiedad(String.valueOf(id));
             return p;
         });
+    }
+
+    @Override
+    public void actualizar(Propiedad p) {
+        long id = JdbcUtil.id(p.getIdPropiedad());
+        db.usar(c -> {
+            String tipoAnterior = JdbcUtil.consultarUno(c,
+                    "SELECT tipo_propiedad FROM propiedad WHERE id_propiedad = ?",
+                    rs -> JdbcUtil.texto(rs, "tipo_propiedad"), id)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "No existe la propiedad " + p.getIdPropiedad() + " en la base de datos."));
+
+            JdbcUtil.ejecutar(c,
+                    "UPDATE propiedad SET tipo_propiedad = ?, tipo_operacion = ?, mts2 = ?, precio = ?, "
+                            + "direccion = ?, descripcion = ?, estado = ? WHERE id_propiedad = ?",
+                    p.getTipoPropiedad(), p.getTipoOperacion(), new BigDecimal(p.getMts2()),
+                    BigDecimal.valueOf(p.getPrecio()), p.getDireccion(), JdbcUtil.nullSiVacio(p.getDescripcion()),
+                    p.getEstado(), id);
+
+            if (tipoAnterior.equals(p.getTipoPropiedad())) {
+                actualizarSubtipo(c, id, p);
+            } else {
+                eliminarSubtipo(c, id, tipoAnterior);
+                insertarSubtipo(c, id, p);
+            }
+            return null;
+        });
+    }
+
+    private static void insertarSubtipo(java.sql.Connection c, long id, Propiedad p) throws SQLException {
+        if (p instanceof Casa x) {
+            JdbcUtil.ejecutar(c, "INSERT INTO casa (id_propiedad, urbanizacion_cerrada, tipo_de_casa) "
+                    + "VALUES (?, ?, ?)", id, x.isUrbanizacionCerrada(), x.getTipoDeCasa());
+        } else if (p instanceof Apartamento x) {
+            JdbcUtil.ejecutar(c, "INSERT INTO apartamento (id_propiedad, tipo_apto, piso, nro_apto, "
+                    + "puestos_estacionamiento, tiene_maletero) VALUES (?, ?, ?, ?, ?, ?)",
+                    id, x.getTipoApto(), x.getPiso(), x.getNroApto(), x.getPuestosEstacionamiento(),
+                    x.isTieneMaletero());
+        } else if (p instanceof Oficina x) {
+            JdbcUtil.ejecutar(c, "INSERT INTO oficina (id_propiedad, tipo_edificacion, "
+                    + "puestos_estacionamiento, control_de_acceso) VALUES (?, ?, ?, ?)",
+                    id, x.getTipoEdificacion(), x.getPuestosEstacionamiento(), x.isControlDeAcesso());
+        } else if (p instanceof Terreno x) {
+            JdbcUtil.ejecutar(c, "INSERT INTO terreno (id_propiedad, var_urbana_terreno, topografia) "
+                    + "VALUES (?, ?, ?)", id, x.getVarUrbanaTerreno(), x.getTopografia());
+        } else if (p instanceof LocalComercial x) {
+            JdbcUtil.ejecutar(c, "INSERT INTO local_comercial (id_propiedad, ubicacion_local) VALUES (?, ?)",
+                    id, x.getUbicacionLocal());
+        } else {
+            throw new IllegalArgumentException("Tipo de propiedad no soportado: " + p.getClass());
+        }
+    }
+
+    private static void actualizarSubtipo(java.sql.Connection c, long id, Propiedad p) throws SQLException {
+        if (p instanceof Casa x) {
+            JdbcUtil.ejecutar(c, "UPDATE casa SET urbanizacion_cerrada = ?, tipo_de_casa = ? WHERE id_propiedad = ?",
+                    x.isUrbanizacionCerrada(), x.getTipoDeCasa(), id);
+        } else if (p instanceof Apartamento x) {
+            JdbcUtil.ejecutar(c, "UPDATE apartamento SET tipo_apto = ?, piso = ?, nro_apto = ?, "
+                    + "puestos_estacionamiento = ?, tiene_maletero = ? WHERE id_propiedad = ?",
+                    x.getTipoApto(), x.getPiso(), x.getNroApto(), x.getPuestosEstacionamiento(),
+                    x.isTieneMaletero(), id);
+        } else if (p instanceof Oficina x) {
+            JdbcUtil.ejecutar(c, "UPDATE oficina SET tipo_edificacion = ?, puestos_estacionamiento = ?, "
+                    + "control_de_acceso = ? WHERE id_propiedad = ?",
+                    x.getTipoEdificacion(), x.getPuestosEstacionamiento(), x.isControlDeAcesso(), id);
+        } else if (p instanceof Terreno x) {
+            JdbcUtil.ejecutar(c, "UPDATE terreno SET var_urbana_terreno = ?, topografia = ? WHERE id_propiedad = ?",
+                    x.getVarUrbanaTerreno(), x.getTopografia(), id);
+        } else if (p instanceof LocalComercial x) {
+            JdbcUtil.ejecutar(c, "UPDATE local_comercial SET ubicacion_local = ? WHERE id_propiedad = ?",
+                    x.getUbicacionLocal(), id);
+        } else {
+            throw new IllegalArgumentException("Tipo de propiedad no soportado: " + p.getClass());
+        }
+    }
+
+    private static void eliminarSubtipo(java.sql.Connection c, long id, String tipoAnterior) throws SQLException {
+        switch (tipoAnterior) {
+            case "CASA" -> JdbcUtil.ejecutar(c, "DELETE FROM casa WHERE id_propiedad = ?", id);
+            case "APARTAMENTO" -> JdbcUtil.ejecutar(c, "DELETE FROM apartamento WHERE id_propiedad = ?", id);
+            case "OFICINA" -> JdbcUtil.ejecutar(c, "DELETE FROM oficina WHERE id_propiedad = ?", id);
+            case "TERRENO" -> JdbcUtil.ejecutar(c, "DELETE FROM terreno WHERE id_propiedad = ?", id);
+            case "LOCAL_COMERCIAL" -> JdbcUtil.ejecutar(c, "DELETE FROM local_comercial WHERE id_propiedad = ?", id);
+            default -> throw new IllegalArgumentException("Tipo de propiedad anterior no soportado: " + tipoAnterior);
+        }
     }
 
     @Override

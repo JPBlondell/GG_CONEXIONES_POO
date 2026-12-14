@@ -10,6 +10,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import {
   IconBuilding,
+  IconEdit,
   IconEye,
   IconFolderDoc,
   IconPlus,
@@ -61,6 +62,43 @@ const EMPTY_FORM = {
   ubicacionLocal: '',
 };
 
+const formatEditableNumber = (val) => {
+  if (val === null || val === undefined || val === '') return '';
+  const num = Number(val);
+  if (Number.isNaN(num)) return String(val);
+  return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/0$/, '');
+};
+
+const propToForm = (det) => ({
+  tipoPropiedad: det.tipoPropiedad || 'CASA',
+  tipoOperacion: det.tipoOperacion || 'VENTA',
+  mts2: det.mts2 !== null && det.mts2 !== undefined ? String(det.mts2) : '',
+  precio: formatEditableNumber(det.precio),
+  direccion: det.direccion || '',
+  descripcion: det.descripcion || '',
+  estado: det.estado || 'EN_REVISION',
+  // CASA
+  urbanizacionCerrada: Boolean(det.urbanizacionCerrada),
+  tipoDeCasa: det.tipoDeCasa || '',
+  // APARTAMENTO
+  tipoApto: det.tipoApto || '',
+  piso: det.piso || '',
+  nroApto: det.nroApto || '',
+  puestosEstacionamiento:
+    det.puestosEstacionamiento !== null && det.puestosEstacionamiento !== undefined
+      ? String(det.puestosEstacionamiento)
+      : '0',
+  tieneMaletero: Boolean(det.tieneMaletero),
+  // OFICINA
+  tipoEdificacion: det.tipoEdificacion || '',
+  controlDeAcceso: Boolean(det.controlDeAcceso),
+  // TERRENO
+  varUrbanaTerreno: det.varUrbanaTerreno || '',
+  topografia: det.topografia || '',
+  // LOCAL_COMERCIAL
+  ubicacionLocal: det.ubicacionLocal || '',
+});
+
 const SUBTYPE_FIELDS = {
   CASA: ['tipoDeCasa'],
   APARTAMENTO: ['tipoApto', 'piso', 'nroApto', 'puestosEstacionamiento'],
@@ -95,10 +133,12 @@ export function PropiedadesPage() {
     estado: '',
   });
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingProp, setEditingProp] = useState(null);
+  const [editLoading, setEditLoading] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [touched, setTouched] = useState({});
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -112,10 +152,12 @@ export function PropiedadesPage() {
 
   useEffect(() => {
     if (location.state?.openNew) {
+      setEditingProp(null);
+      setEditLoading(false);
       setFormError('');
       setForm(EMPTY_FORM);
       setTouched({});
-      setCreateOpen(true);
+      setFormOpen(true);
     }
   }, [location.state]);
 
@@ -199,9 +241,50 @@ export function PropiedadesPage() {
 
   const markTouched = (name) => setTouched((prev) => ({ ...prev, [name]: true }));
 
-  const closeCreateModal = () => {
-    if (creating) return;
-    setCreateOpen(false);
+  const openCreate = () => {
+    setEditingProp(null);
+    setEditLoading(false);
+    setFormError('');
+    setForm(EMPTY_FORM);
+    setTouched({});
+    setFormOpen(true);
+  };
+
+  const openEditFromDetail = (det) => {
+    setDetailOpen(false);
+    setEditingProp(det);
+    setEditLoading(false);
+    setForm(propToForm(det));
+    setTouched({});
+    setFormError('');
+    setFormOpen(true);
+  };
+
+  const openEditById = async (idPropiedad) => {
+    setEditingProp({ idPropiedad });
+    setEditLoading(true);
+    setForm(EMPTY_FORM);
+    setTouched({});
+    setFormError('');
+    setFormOpen(true);
+    try {
+      const det = await propiedadesApi.obtener(idPropiedad);
+      setEditingProp(det);
+      setForm(propToForm(det));
+    } catch (err) {
+      toast.error(err.message || 'No se pudieron cargar los datos de la propiedad.');
+      setFormOpen(false);
+      setEditingProp(null);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const closeFormModal = () => {
+    if (saving) return;
+    setFormOpen(false);
+    setEditingProp(null);
+    setEditLoading(false);
     setTouched({});
     setFormError('');
   };
@@ -217,8 +300,9 @@ export function PropiedadesPage() {
     });
   };
 
-  const handleCreate = async (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
+    if (editLoading) return;
     setFormError('');
 
     const activeFields = [
@@ -273,18 +357,33 @@ export function PropiedadesPage() {
       ubicacionLocal: form.tipoPropiedad === 'LOCAL_COMERCIAL' ? form.ubicacionLocal.trim() : null,
     };
 
-    setCreating(true);
+    setSaving(true);
     try {
-      const creada = await propiedadesApi.crear(payload);
-      toast.success(`Propiedad #${creada.idPropiedad} registrada correctamente.`);
-      setCreateOpen(false);
+      if (editingProp) {
+        const actualizada = await propiedadesApi.actualizar(editingProp.idPropiedad, payload);
+        toast.success(`Propiedad #${actualizada.idPropiedad} actualizada correctamente.`);
+        if (selectedDetail?.idPropiedad === actualizada.idPropiedad) {
+          setSelectedDetail(actualizada);
+          setNextEstado(actualizada.estado || 'EN_REVISION');
+        }
+      } else {
+        const creada = await propiedadesApi.crear(payload);
+        toast.success(`Propiedad #${creada.idPropiedad} registrada correctamente.`);
+      }
+      setFormOpen(false);
+      setEditingProp(null);
       setForm(EMPTY_FORM);
       setTouched({});
       cargar(filters);
     } catch (err) {
-      setFormError(err.message || 'No se pudo registrar la propiedad.');
+      setFormError(
+        err.message ||
+          (editingProp
+            ? 'No se pudo actualizar la propiedad.'
+            : 'No se pudo registrar la propiedad.')
+      );
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
@@ -345,16 +444,7 @@ export function PropiedadesPage() {
             <IconRefresh />
             Refrescar
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setFormError('');
-              setForm(EMPTY_FORM);
-              setTouched({});
-              setCreateOpen(true);
-            }}
-          >
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
             <IconPlus />
             Nueva Propiedad
           </button>
@@ -507,6 +597,15 @@ export function PropiedadesPage() {
                         </Link>
                         <button
                           type="button"
+                          className="btn btn-sm btn-ghost btn-icon"
+                          title="Editar propiedad"
+                          aria-label={`Editar propiedad ${prop.idPropiedad}`}
+                          onClick={() => openEditById(prop.idPropiedad)}
+                        >
+                          <IconEdit />
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-sm btn-danger-soft btn-icon"
                           title="Eliminar propiedad"
                           aria-label={`Eliminar propiedad ${prop.idPropiedad}`}
@@ -524,35 +623,51 @@ export function PropiedadesPage() {
         )}
       </div>
 
-      {/* Modal Nueva Propiedad */}
+      {/* Modal Crear / Editar Propiedad */}
       <Modal
-        open={createOpen}
-        onClose={closeCreateModal}
-        title="Nueva Propiedad"
-        subtitle="Complete los datos generales y las características específicas según el tipo de inmueble"
+        open={formOpen}
+        onClose={closeFormModal}
+        title={editingProp ? `Editar Propiedad #${editingProp.idPropiedad}` : 'Nueva Propiedad'}
+        subtitle={
+          editingProp
+            ? 'Corrija los datos generales o especificaciones del inmueble; el expediente y sus documentos se conservan'
+            : 'Complete los datos generales y las características específicas según el tipo de inmueble'
+        }
         size="lg"
         footer={
           <>
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={closeCreateModal}
-              disabled={creating}
+              onClick={closeFormModal}
+              disabled={saving}
             >
               Cancelar
             </button>
             <button
               type="submit"
-              form="create-propiedad-form"
+              form="propiedad-form"
               className="btn btn-primary"
-              disabled={creating}
+              disabled={saving || editLoading}
             >
-              {creating ? 'Registrando...' : 'Registrar Propiedad'}
+              {saving
+                ? editingProp
+                  ? 'Guardando...'
+                  : 'Registrando...'
+                : editingProp
+                ? 'Guardar Cambios'
+                : 'Registrar Propiedad'}
             </button>
           </>
         }
       >
-        <form id="create-propiedad-form" onSubmit={handleCreate} noValidate className="form-grid">
+        {editLoading ? (
+          <div className="loading-box">
+            <span className="spinner" />
+            <span>Cargando datos de la propiedad...</span>
+          </div>
+        ) : (
+        <form id="propiedad-form" onSubmit={handleSave} noValidate className="form-grid">
           {formError && (
             <div className="alert alert-danger full" style={{ gridColumn: '1 / -1' }}>
               {formError}
@@ -575,6 +690,12 @@ export function PropiedadesPage() {
                 </option>
               ))}
             </select>
+            {editingProp?.tipoPropiedad && form.tipoPropiedad !== editingProp.tipoPropiedad && (
+              <span className="form-hint">
+                Al cambiar el tipo, complete las especificaciones del nuevo inmueble. Los documentos
+                del expediente se conservan.
+              </span>
+            )}
           </div>
 
           <div className="form-field">
@@ -653,7 +774,7 @@ export function PropiedadesPage() {
 
           <div className="form-field">
             <label className="form-label" htmlFor="prop-estado">
-              Estado Inicial
+              {editingProp ? 'Estado' : 'Estado Inicial'}
             </label>
             <select
               id="prop-estado"
@@ -1057,6 +1178,7 @@ export function PropiedadesPage() {
             )}
           </div>
         </form>
+        )}
       </Modal>
 
       {/* Modal Ficha Tecnica de Propiedad */}
@@ -1085,6 +1207,14 @@ export function PropiedadesPage() {
               >
                 <IconTrash />
                 Eliminar
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => openEditFromDetail(selectedDetail)}
+              >
+                <IconEdit />
+                Editar datos
               </button>
               <Link
                 to={`/expedientes/${selectedDetail.idPropiedad}`}

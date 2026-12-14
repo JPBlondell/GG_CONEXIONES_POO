@@ -16,6 +16,8 @@ public interface PropiedadDao {
 
     List<Propiedad> listarPorPropietario(String idPersona);
 
+    void actualizar(Propiedad propiedad);
+
     void actualizarEstado(String idPropiedad, String estado);
 
     void actualizarEstadoExpediente(String idPropiedad, String estadoExpediente);

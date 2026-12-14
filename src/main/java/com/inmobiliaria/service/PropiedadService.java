@@ -8,7 +8,9 @@ import com.inmobiliaria.dominio.Asesor;
 import com.inmobiliaria.dominio.Casa;
 import com.inmobiliaria.dominio.LocalComercial;
 import com.inmobiliaria.dominio.Oficina;
+import com.inmobiliaria.dominio.Persona;
 import com.inmobiliaria.dominio.Propiedad;
+import com.inmobiliaria.dominio.PropiedadFactory;
 import com.inmobiliaria.dominio.Terreno;
 import com.inmobiliaria.excepcion.NegocioException;
 import com.inmobiliaria.storage.AlmacenamientoDocumentos;
@@ -16,11 +18,12 @@ import com.inmobiliaria.util.Texto;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** Registrar y eliminar propiedades (Frag. Sec. Registrar/Eliminar Propiedad). */
+/** Registrar, actualizar y eliminar propiedades (Frag. Sec. Registrar/Eliminar Propiedad). */
 public class PropiedadService {
 
     private static final Logger LOG = Logger.getLogger(PropiedadService.class.getName());
@@ -53,10 +56,43 @@ public class PropiedadService {
         if (!p.getIdPropiedad().isBlank()) {
             throw new NegocioException("La propiedad ya esta registrada.");
         }
-        validarYNormalizar(p);
+        validarYNormalizar(p, true);
         tx.ejecutar(() -> propiedadDao.insertar(p, a.getIdAsesor()));
         a.agregarPropiedad(p);
         return p;
+    }
+
+    /**
+     * Aplica los cambios sobre una copia, valida, guarda en la base de datos y recien entonces
+     * actualiza la instancia en memoria. Conserva intactos el estado del expediente, los documentos
+     * cargados y las asociaciones con propietarios (incluso si se corrige el tipo de inmueble).
+     */
+    public Propiedad actualizar(String idPropiedad, CambiosPropiedad cambios) {
+        Asesor a = sesion.requerirAsesor();
+        if (cambios == null) {
+            throw new NegocioException("Los datos a actualizar son obligatorios.");
+        }
+        Propiedad original = gestionada(a, idPropiedad);
+        Propiedad candidata = construirCandidata(original, cambios);
+        aplicar(candidata, cambios);
+        validarYNormalizar(candidata, false);
+        tx.ejecutarSinResultado(() -> propiedadDao.actualizar(candidata));
+
+        if (candidata.getTipoPropiedad().equals(original.getTipoPropiedad())) {
+            aplicar(original, cambios);
+            validarYNormalizar(original, false);
+            return original;
+        }
+
+        a.getPropiedades().remove(original);
+        a.getPropiedades().add(candidata);
+        for (Persona per : a.getPropietarios()) {
+            if (per.getInmueblesAsociados().contains(original)) {
+                per.quitarInmueble(original);
+                per.agregarInmueble(candidata);
+            }
+        }
+        return candidata;
     }
 
     /**
@@ -107,9 +143,121 @@ public class PropiedadService {
                 "No existe la propiedad " + idPropiedad + " entre las que usted gestiona."));
     }
 
-    // ------------------------------------------------------------------ validaciones
+    // ------------------------------------------------------------------ validaciones e interno
 
-    private void validarYNormalizar(Propiedad p) {
+    private static Propiedad construirCandidata(Propiedad o, CambiosPropiedad cambios) {
+        Propiedad c;
+        if (Texto.esVacio(cambios.tipoPropiedad())) {
+            c = PropiedadFactory.crear(o.getTipoPropiedad());
+        } else {
+            try {
+                c = PropiedadFactory.crear(cambios.tipoPropiedad());
+            } catch (IllegalArgumentException e) {
+                throw new NegocioException(e.getMessage());
+            }
+        }
+        c.setIdPropiedad(o.getIdPropiedad());
+        c.setTipoOperacion(o.getTipoOperacion());
+        c.setMts2(o.getMts2());
+        c.setPrecio(o.getPrecio());
+        c.setDireccion(o.getDireccion());
+        c.setDescripcion(o.getDescripcion());
+        c.setEstado(o.getEstado());
+        c.setEstadoExpediente(o.getEstadoExpediente());
+        c.setDocPropiedad(o.getDocPropiedad());
+        c.setFichaCatastral(o.getFichaCatastral());
+        c.setImpuestoMunicipal(o.getImpuestoMunicipal());
+        c.setDocumentosOp(new HashMap<>(o.getDocumentosOp()));
+
+        if (c instanceof Casa dst && o instanceof Casa src) {
+            dst.setUrbanizacionCerrada(src.isUrbanizacionCerrada());
+            dst.setTipoDeCasa(src.getTipoDeCasa());
+        } else if (c instanceof Apartamento dst && o instanceof Apartamento src) {
+            dst.setTipoApto(src.getTipoApto());
+            dst.setPiso(src.getPiso());
+            dst.setNroApto(src.getNroApto());
+            dst.setPuestosEstacionamiento(src.getPuestosEstacionamiento());
+            dst.setTieneMaletero(src.isTieneMaletero());
+        } else if (c instanceof Oficina dst && o instanceof Oficina src) {
+            dst.setTipoEdificacion(src.getTipoEdificacion());
+            dst.setPuestosEstacionamiento(src.getPuestosEstacionamiento());
+            dst.setControlDeAcesso(src.isControlDeAcesso());
+        } else if (c instanceof Terreno dst && o instanceof Terreno src) {
+            dst.setVarUrbanaTerreno(src.getVarUrbanaTerreno());
+            dst.setTopografia(src.getTopografia());
+        } else if (c instanceof LocalComercial dst && o instanceof LocalComercial src) {
+            dst.setUbicacionLocal(src.getUbicacionLocal());
+        }
+        return c;
+    }
+
+    private static void aplicar(Propiedad p, CambiosPropiedad c) {
+        if (c.tipoOperacion() != null) {
+            p.setTipoOperacion(c.tipoOperacion());
+        }
+        if (c.mts2() != null) {
+            p.setMts2(c.mts2());
+        }
+        if (c.precio() != null) {
+            p.setPrecio(c.precio());
+        }
+        if (c.direccion() != null) {
+            p.setDireccion(c.direccion());
+        }
+        if (c.descripcion() != null) {
+            p.setDescripcion(c.descripcion());
+        }
+        if (c.estado() != null) {
+            p.setEstado(c.estado());
+        }
+        if (p instanceof Casa x) {
+            if (c.urbanizacionCerrada() != null) {
+                x.setUrbanizacionCerrada(c.urbanizacionCerrada());
+            }
+            if (c.tipoDeCasa() != null) {
+                x.setTipoDeCasa(c.tipoDeCasa());
+            }
+        } else if (p instanceof Apartamento x) {
+            if (c.tipoApto() != null) {
+                x.setTipoApto(c.tipoApto());
+            }
+            if (c.piso() != null) {
+                x.setPiso(c.piso());
+            }
+            if (c.nroApto() != null) {
+                x.setNroApto(c.nroApto());
+            }
+            if (c.puestosEstacionamiento() != null) {
+                x.setPuestosEstacionamiento(c.puestosEstacionamiento());
+            }
+            if (c.tieneMaletero() != null) {
+                x.setTieneMaletero(c.tieneMaletero());
+            }
+        } else if (p instanceof Oficina x) {
+            if (c.tipoEdificacion() != null) {
+                x.setTipoEdificacion(c.tipoEdificacion());
+            }
+            if (c.puestosEstacionamiento() != null) {
+                x.setPuestosEstacionamiento(c.puestosEstacionamiento());
+            }
+            if (c.controlDeAcceso() != null) {
+                x.setControlDeAcesso(c.controlDeAcceso());
+            }
+        } else if (p instanceof Terreno x) {
+            if (c.varUrbanaTerreno() != null) {
+                x.setVarUrbanaTerreno(c.varUrbanaTerreno());
+            }
+            if (c.topografia() != null) {
+                x.setTopografia(c.topografia());
+            }
+        } else if (p instanceof LocalComercial x) {
+            if (c.ubicacionLocal() != null) {
+                x.setUbicacionLocal(c.ubicacionLocal());
+            }
+        }
+    }
+
+    private void validarYNormalizar(Propiedad p, boolean esRegistro) {
         String operacion = Texto.clave(p.getTipoOperacion());
         if (!Propiedad.OPERACIONES_VALIDAS.contains(operacion)) {
             throw new NegocioException("El tipo de operacion debe ser venta o alquiler.");
@@ -121,7 +269,9 @@ public class PropiedadService {
             throw new NegocioException("Estado no valido. Use: " + String.join(", ", Propiedad.ESTADOS_VALIDOS));
         }
         p.setEstado(estado);
-        p.setEstadoExpediente(Propiedad.EXPEDIENTE_PENDIENTE);
+        if (esRegistro) {
+            p.setEstadoExpediente(Propiedad.EXPEDIENTE_PENDIENTE);
+        }
 
         BigDecimal mts2 = Validaciones.decimal(p.getMts2(), "metros cuadrados", 10, false);
         p.setMts2(mts2.stripTrailingZeros().toPlainString());

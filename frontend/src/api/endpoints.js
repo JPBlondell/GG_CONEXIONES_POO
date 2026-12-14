@@ -29,6 +29,8 @@ export const propiedadesApi = {
   },
   obtener: (id) => apiFetch(`/api/propiedades/${encodeURIComponent(id)}`),
   crear: (payload) => apiFetch('/api/propiedades', { method: 'POST', body: payload }),
+  actualizar: (id, payload) =>
+    apiFetch(`/api/propiedades/${encodeURIComponent(id)}`, { method: 'PUT', body: payload }),
   cambiarEstado: (id, estado) =>
     apiFetch(`/api/propiedades/${encodeURIComponent(id)}/estado`, {
       method: 'PATCH',

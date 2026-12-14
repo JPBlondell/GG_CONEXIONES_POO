@@ -8,6 +8,7 @@ import com.inmobiliaria.dominio.Propiedad;
 import com.inmobiliaria.dominio.PropiedadFactory;
 import com.inmobiliaria.dominio.Terreno;
 import com.inmobiliaria.excepcion.NegocioException;
+import com.inmobiliaria.service.CambiosPropiedad;
 import com.inmobiliaria.service.PropiedadService;
 import com.inmobiliaria.util.Texto;
 import com.inmobiliaria.web.dto.WebDtos;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -110,6 +112,37 @@ public class PropiedadController {
 
         Propiedad creada = propiedadService.registrar(propiedad);
         return ResponseEntity.status(HttpStatus.CREATED).body(WebDtos.detalle(creada));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<WebDtos.PropiedadDetalleDto> actualizar(
+            @PathVariable("id") String id,
+            @RequestBody WebDtos.CrearPropiedadRequest req) {
+        if (req == null) {
+            throw new NegocioException("Los datos a actualizar son obligatorios.");
+        }
+        CambiosPropiedad cambios = new CambiosPropiedad(
+                req.tipoPropiedad(),
+                req.tipoOperacion(),
+                req.mts2(),
+                req.precio(),
+                req.direccion(),
+                req.descripcion(),
+                req.estado(),
+                req.urbanizacionCerrada(),
+                req.tipoDeCasa(),
+                req.tipoApto(),
+                req.piso(),
+                req.nroApto(),
+                req.puestosEstacionamiento(),
+                req.tieneMaletero(),
+                req.tipoEdificacion(),
+                req.controlDeAcceso(),
+                req.varUrbanaTerreno(),
+                req.topografia(),
+                req.ubicacionLocal());
+        Propiedad actualizada = propiedadService.actualizar(id, cambios);
+        return ResponseEntity.ok(WebDtos.detalle(actualizada));
     }
 
     @PatchMapping("/{id}/estado")
